@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `confirm` vale en las tools `type: mcp`: lista nombres de `tools[]` (tal como los declara la
+  ficha) que piden un "si" humano antes de cada llamada, con la misma compuerta que las
+  integraciones (un pendiente por sesión; el turno `origen: humano` que confirma habilita la
+  llamada idéntica una vez, un turno `agente` nunca). Una tool `writes: true` ahora vale también sin
+  `mode: propose` si está en `confirm`: llama al servidor, detrás de la compuerta. `writes: true`
+  sin `propose` y fuera de `confirm` sigue siendo un error de carga, igual que un nombre en
+  `confirm` que no está en `tools[]`. `confirm` en un `mcp` ya no dispara el warning de "se ignora".
+
 ## [0.75.1] - 2026-11-23
 
 ### Fixed
