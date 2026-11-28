@@ -21,6 +21,13 @@ en `cliente_seguro()` — `http_request`, `graphql_query`, `web_scrape`,
 ahí no queda ventana de rebinding. Hasta que `cliente_seguro()` pinee
 también, la NetworkPolicy del pod es la otra mitad del cierre para esas
 cuatro tools.
+
+La excepción: `TransportePineado(permitir_loopback=True)`, que el cliente MCP
+usa con `ASTROMESH_MCP_ALLOW_LOOPBACK=1`, abre `127.0.0.1`/`::1` en CUALQUIER
+puerto y para TODO el proceso. Es para un runtime local de un solo usuario
+(Orrery). En un runtime compartido (un pool de Nexus, multi-tenant) dejaría
+que la tool `type: mcp` de cualquier agente le haga POST a los servicios
+locales —la API del core, Ollama—: ahí nunca se prende.
 """
 
 import asyncio
@@ -164,6 +171,7 @@ _LOOPBACK = frozenset({ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("
 
 def _es_loopback(texto: str) -> bool:
     try:
+        # El `%` corta el zone ID de un IPv6 (`::1%lo0`): sigue siendo loopback.
         return ipaddress.ip_address(texto.split("%")[0]) in _LOOPBACK
     except ValueError:
         return False
@@ -253,7 +261,10 @@ class TransportePineado(httpx.AsyncBaseTransport):
     sigue bloqueado. Es para un cliente local —Orrery levanta su servidor MCP en
     `127.0.0.1` y lanza el runtime con `ASTROMESH_MCP_ALLOW_LOOPBACK=1`—, y sólo
     lo pasa el cliente MCP (`integrations/mcp.py`); las integraciones
-    (`executor.py`) no usan este transporte y nunca lo reciben.
+    (`executor.py`) no usan este transporte y nunca lo reciben. Vale para TODO
+    el proceso y CUALQUIER puerto de loopback: en un runtime compartido (un pool
+    de Nexus) cualquier agente con una tool `type: mcp` alcanzaría los servicios
+    locales (la API del core, Ollama). Sólo para un runtime local de un usuario.
 
     `motivo` guarda la PRIMERA falla de la GUARDA (bloqueo, DNS, redirect,
     encoding, tope, timeout), nunca un 4xx/5xx común: el SDK de MCP recibe

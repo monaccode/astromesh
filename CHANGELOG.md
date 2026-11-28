@@ -26,7 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (sólo si resuelve únicamente a esas dos). Existe para clientes locales como Orrery, que levanta
   su servidor MCP en `127.0.0.1` y lanza su runtime con la variable. Todo otro rango privado
   (`10/8`, `192.168/16`, `169.254.169.254`, el resto de `127/8`, `::ffff:127.0.0.1`) sigue
-  bloqueado, y las integraciones (tools `api`) nunca reciben loopback, con o sin la variable.
+  bloqueado, y las integraciones (tools `api`) nunca reciben loopback, con o sin la variable. La
+  variable vale para todo el proceso y cualquier puerto de loopback: es para un runtime local de
+  un solo usuario (Orrery); nunca en despliegues compartidos/multi-tenant, donde la tool `mcp` de
+  cualquier agente podría hacerle POST a servicios locales como la API del core u Ollama.
 
 ## [0.75.1] - 2026-11-23
 
