@@ -2574,6 +2574,12 @@ class Agent:
             raise
         except Exception as e:
             logger.exception("agent.run failed agent=%s session=%s", self.name, session_id)
+            # Igual que el timeout: la persona nunca vio la respuesta que
+            # explicaba la propuesta, así que su próximo "sí" no la habilita.
+            if desde_humano:
+                pendiente = _PENDIENTES.pendiente(session_id)
+                if pendiente is not None and not pendiente["ok"]:
+                    _PENDIENTES.cerrar(session_id)
             root_span.set_attribute("error_message", str(e))
             tracing.finish_span(root_span, status=SpanStatus.ERROR)
             # Un error antes de los guardrails de entrada: la query sin filtrar

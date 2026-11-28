@@ -793,3 +793,36 @@ async def test_una_confirmacion_sin_usar_no_sobrevive_a_un_turno_sin_relacion(
     await _correr(runtime, [("demo_write_thing", {"x": 1})], "dale")
 
     assert ruta.called is False, "un 'sí' de un turno viejo, nunca usado, autorizó una escritura"
+
+
+class _ProponeYRompe:
+    """Pide la tool (queda pendiente) y después la corrida levanta un error cualquiera."""
+
+    async def execute(self, query, context, model_fn, tool_fn, tools, max_iterations=10):
+        await tool_fn("demo_write_thing", {"x": 1})
+        raise RuntimeError("el proveedor se cayó")
+
+
+@respx.mock
+async def test_un_error_cierra_el_pendiente_sin_confirmar(tmp_path, monkeypatch):
+    """Igual que el timeout: si la corrida que propuso muere con un error
+    genérico, la persona nunca vio el aviso, y su "si" del turno siguiente no
+    puede habilitar la propuesta."""
+    from astromesh.runtime.engine import _PENDIENTES
+
+    ruta = respx.post("https://api.demo.test/thing").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+    runtime = await _runtime(tmp_path, monkeypatch)
+    agente = runtime._agents["demo-agent"]
+    agente._pattern = _ProponeYRompe()
+    with pytest.raises(RuntimeError, match="proveedor"):
+        await agente.run(
+            "cargá esto", session_id="s1", connections={"demo_conn": {"access_token": "t"}}
+        )
+    assert _PENDIENTES.pendiente("s1") is None
+
+    obs = await _correr(runtime, [("demo_write_thing", {"x": 1})], "si")
+
+    assert ruta.called is False, "un 'si' habilitó una propuesta que la persona nunca vio"
+    assert "confirmacion_requerida" in str(obs[0])

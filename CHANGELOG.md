@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   un solo usuario (Orrery); nunca en despliegues compartidos/multi-tenant, donde la tool `mcp` de
   cualquier agente podría hacerle POST a servicios locales como la API del core u Ollama.
 
+### Fixed
+
+- Una corrida que muere con un error genérico (no timeout ni bloqueo) ahora cierra la llamada
+  gateada que dejó pendiente sin confirmar, igual que el timeout: la persona nunca vio el aviso, así
+  que su "si" del turno siguiente ya no la habilita.
+
 ## [0.75.1] - 2026-11-23
 
 ### Fixed
