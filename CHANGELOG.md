@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
+  forma que `AgentRunRequest.connections` (objeto o `null`; otra cosa es un `error` y no corre), y
+  las pasa a la corrida sin loguearlas, trazarlas ni devolverlas. El evento `done` suma `pendiente`
+  (`{"tool", "argumentos"}` o `null`): la llamada gateada que la sesión deja esperando un "si" tras
+  este turno.
 - `confirm` vale en las tools `type: mcp`: lista nombres de `tools[]` (tal como los declara la
   ficha) que piden un "si" humano antes de cada llamada, con la misma compuerta que las
   integraciones (un pendiente por sesión; el turno `origen: humano` que confirma habilita la
