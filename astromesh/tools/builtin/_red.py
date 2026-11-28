@@ -146,11 +146,52 @@ async def pin_a_ip_publica(url: str) -> tuple[str, str, str] | None:
     if not direcciones or any(_ip_no_global(ip) for ip in direcciones):
         raise httpx.RequestError(f"Blocked: {host} resolves to a non-public address")
 
-    url_pineada = str(u.copy_with(host=direcciones[0]))
+    return _pin(u, host, direcciones[0])
 
+
+def _pin(u: httpx.URL, host: str, ip: str) -> tuple[str, str, str]:
+    """`(url_pineada, sni_hostname, host_header)` de `u` fijada a `ip`."""
+    url_pineada = str(u.copy_with(host=ip))
     default_port = 443 if u.scheme == "https" else 80
     host_header = host if not u.port or u.port == default_port else f"{host}:{u.port}"
     return url_pineada, host, host_header
+
+
+#: Lo ÚNICO que abre `permitir_loopback`: estas dos direcciones exactas. No
+#: `127.0.0.0/8` entero, ni `::ffff:127.0.0.1`, ni `0.0.0.0`.
+_LOOPBACK = frozenset({ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("::1")})
+
+
+def _es_loopback(texto: str) -> bool:
+    try:
+        return ipaddress.ip_address(texto.split("%")[0]) in _LOOPBACK
+    except ValueError:
+        return False
+
+
+async def _destino_loopback(url: httpx.URL) -> tuple[bool, tuple[str, str, str] | None]:
+    """Si `url` va a loopback permitido: `(True, pin)`, con `pin=None` para una
+    IP literal (no hay nombre que fijar). Si no: `(False, None)` y decide la
+    guarda de siempre.
+
+    Un nombre cuenta sólo si es `localhost` y TODAS sus direcciones son
+    `127.0.0.1`/`::1`; se pinea a la primera, como `pin_a_ip_publica`. Un nombre
+    cualquiera que resuelve a 127.0.0.1 NO cuenta: el servidor local no se abre
+    a un DNS ajeno. Si `localhost` no resuelve, cae a la guarda, que lo bloquea.
+    """
+    host = url.raw_host.decode("ascii") if url.raw_host else ""
+    if _es_loopback(host):
+        return True, None
+    if host.rstrip(".").lower() != "localhost":
+        return False, None
+    try:
+        infos = await _resolver(host, url.port)
+    except OSError:
+        return False, None
+    direcciones = [str(info[4][0]) for info in infos]
+    if not direcciones or not all(_es_loopback(ip) for ip in direcciones):
+        return False, None
+    return True, _pin(url, host, direcciones[0])
 
 
 def cliente_seguro(permitir_internos: bool = False, **kwargs) -> httpx.AsyncClient:
@@ -207,6 +248,13 @@ class TransportePineado(httpx.AsyncBaseTransport):
     misma IP compartirían un TLS verificado para el primero. Un segundo host
     distinto se rechaza; el camino de MCP usa un cliente por llamada.
 
+    `permitir_loopback` abre `127.0.0.1`, `::1` y el nombre `localhost` que
+    resuelve SÓLO a ellas (`_destino_loopback`); todo otro destino no global
+    sigue bloqueado. Es para un cliente local —Orrery levanta su servidor MCP en
+    `127.0.0.1` y lanza el runtime con `ASTROMESH_MCP_ALLOW_LOOPBACK=1`—, y sólo
+    lo pasa el cliente MCP (`integrations/mcp.py`); las integraciones
+    (`executor.py`) no usan este transporte y nunca lo reciben.
+
     `motivo` guarda la PRIMERA falla de la GUARDA (bloqueo, DNS, redirect,
     encoding, tope, timeout), nunca un 4xx/5xx común: el SDK de MCP recibe
     405 por diseño en el GET de SSE y el DELETE, y tapar con eso la falla
@@ -219,8 +267,10 @@ class TransportePineado(httpx.AsyncBaseTransport):
         self,
         tope: int | None = None,
         interno: httpx.AsyncBaseTransport | None = None,
+        permitir_loopback: bool = False,
     ):
         self._interno = interno or httpx.AsyncHTTPTransport()
+        self._permitir_loopback = permitir_loopback
         self._tope = tope if tope is not None else TOPE_CUERPO
         self._pines: dict[tuple, tuple[str, str, str] | None] = {}
         self.motivo: str | None = None
@@ -236,14 +286,20 @@ class TransportePineado(httpx.AsyncBaseTransport):
             raise httpx.RequestError(self.motivo or "", request=request)
         if clave not in self._pines:
             try:
-                # `pin_a_ip_publica` primero: es la ÚNICA resolución. Si no hay
-                # nombre que fijar (IP literal, o un nombre interno) devuelve
-                # None, y `destino_bloqueado` decide sin resolver nada.
-                pin = await pin_a_ip_publica(str(request.url))
-                if pin is None:
-                    bloqueo = await destino_bloqueado(str(request.url))
-                    if bloqueo:
-                        raise httpx.RequestError(bloqueo, request=request)
+                es_loopback, pin = (
+                    await _destino_loopback(request.url)
+                    if self._permitir_loopback
+                    else (False, None)
+                )
+                if not es_loopback:
+                    # `pin_a_ip_publica` primero: es la ÚNICA resolución. Si no
+                    # hay nombre que fijar (IP literal, o un nombre interno)
+                    # devuelve None, y `destino_bloqueado` decide sin resolver.
+                    pin = await pin_a_ip_publica(str(request.url))
+                    if pin is None:
+                        bloqueo = await destino_bloqueado(str(request.url))
+                        if bloqueo:
+                            raise httpx.RequestError(bloqueo, request=request)
                 self._pines[clave] = pin
             except httpx.RequestError as exc:
                 self.anotar(str(exc))

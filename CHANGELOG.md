@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mode: propose` si está en `confirm`: llama al servidor, detrás de la compuerta. `writes: true`
   sin `propose` y fuera de `confirm` sigue siendo un error de carga, igual que un nombre en
   `confirm` que no está en `tools[]`. `confirm` en un `mcp` ya no dispara el warning de "se ignora".
+- Loopback opcional para servidores MCP locales: con `ASTROMESH_MCP_ALLOW_LOOPBACK=1` (exacto,
+  leído en cada llamada) una tool `type: mcp` puede apuntar a `127.0.0.1`, `::1` o `localhost`
+  (sólo si resuelve únicamente a esas dos). Existe para clientes locales como Orrery, que levanta
+  su servidor MCP en `127.0.0.1` y lanza su runtime con la variable. Todo otro rango privado
+  (`10/8`, `192.168/16`, `169.254.169.254`, el resto de `127/8`, `::ffff:127.0.0.1`) sigue
+  bloqueado, y las integraciones (tools `api`) nunca reciben loopback, con o sin la variable.
 
 ## [0.75.1] - 2026-11-23
 

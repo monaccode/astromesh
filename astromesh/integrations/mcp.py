@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 from collections.abc import Callable
 from typing import Any, Literal
@@ -266,7 +267,10 @@ async def llamar_tool_mcp(
     # al importar, y el test del tope no podría achicarlo.
     timeout = timeout if timeout is not None else TIMEOUT_LLAMADA
 
-    t = TransportePineado(interno=transporte) if transporte else TransportePineado()
+    # Leída por llamada, no al importar: el opt-in de un cliente local (Orrery
+    # lanza el runtime con su servidor MCP en 127.0.0.1). Abre sólo loopback.
+    loopback = os.environ.get("ASTROMESH_MCP_ALLOW_LOOPBACK") == "1"
+    t = TransportePineado(interno=transporte, permitir_loopback=loopback)
     cliente = httpx.AsyncClient(
         transport=t, headers=headers, timeout=timeout, follow_redirects=False
     )
