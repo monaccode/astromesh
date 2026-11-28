@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Una corrida que muere con un error genérico (no timeout ni bloqueo) ahora cierra la llamada
   gateada que dejó pendiente sin confirmar, igual que el timeout: la persona nunca vio el aviso, así
   que su "si" del turno siguiente ya no la habilita.
+- El evento `tool_result` de una corrida ahora dice `ok: false` cuando la tool falló devolviendo
+  `success: false` (p. ej. un servidor MCP que responde 500), no sólo cuando levanta.
 
 ## [0.75.1] - 2026-11-23
 

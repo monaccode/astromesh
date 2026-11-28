@@ -230,3 +230,20 @@ async def test_propose_on_read_tool_is_still_error(tmp_path):
     runtime = await _runtime(tmp_path, t)
     assert "demo-agent" not in runtime._agents
     assert "read_file" in runtime._agent_errors["demo-agent"]
+
+
+async def test_failing_mcp_tool_emits_tool_result_not_ok(tmp_path, dns_publico):
+    """Una tool que falla devuelve `success: False` en vez de levantar: el
+    evento `tool_result` tiene que decir `ok: false`, no `true`."""
+    runtime = await _runtime(tmp_path, _servidor_def(confirm=["write_file"]))
+    agente = runtime._agents["demo-agent"]
+    patron = _PideLaTool([("orrery_read_file", {"path": "no-existe"})])
+    agente._pattern = patron
+    eventos: list[dict] = []
+    with respx.mock:
+        respx.post(PIN).mock(return_value=httpx.Response(500, text="boom"))
+        await agente.run("leé", "s1", connections=CONEXIONES, on_event=eventos.append)
+    assert patron.observaciones[0]["success"] is False
+    resultados = [e for e in eventos if e["type"] == "tool_result"]
+    assert len(resultados) == 1
+    assert resultados[0]["ok"] is False

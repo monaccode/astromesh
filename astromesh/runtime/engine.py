@@ -2340,7 +2340,10 @@ class Agent:
                     tool_span.set_attribute("tool_args", args)
                     tool_span.set_attribute("tool_result", _truncate(str(observation), 5_000))
                     tracing.finish_span(tool_span)
-                    _emit(on_event, {"type": "tool_result", "id": call_id, "ok": True})
+                    # Una tool que falla no levanta: devuelve `success: False`
+                    # (`ToolRegistry.execute`). Eso también es un fallo.
+                    ok = not (isinstance(observation, dict) and observation.get("success") is False)
+                    _emit(on_event, {"type": "tool_result", "id": call_id, "ok": ok})
                     return observation
                 except asyncio.CancelledError:
                     tool_span.set_attribute("cancelled", True)
