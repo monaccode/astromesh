@@ -37,6 +37,7 @@ from astromesh.memory.factory import (
     build_conversation_backend,
     build_episodic_backend,
     build_semantic_memory,
+    close_conversation_backends,
 )
 from astromesh.orchestration.observaciones import DEFAULT_MAX_TOOL_RESULT_TOKENS
 from astromesh.orchestration.patterns import (
@@ -585,8 +586,8 @@ class AgentRuntime:
         self._compile_chains()
 
     async def aclose(self) -> None:
-        """Cierra lo que los agentes tienen abierto hacia afuera (hoy: los clientes
-        de las tools a2a). Para el apagado; no levanta. Idempotente.
+        """Cierra lo que los agentes tienen abierto hacia afuera (los clientes de las
+        tools a2a y las conexiones de la memoria sqlite). Para el apagado; no levanta. Idempotente.
 
         Los cierres diferidos de agentes reemplazados se adelantan: al apagar no
         queda corrida que esperar."""
@@ -600,6 +601,7 @@ class AgentRuntime:
         for registry in registries:
             with contextlib.suppress(Exception):
                 await registry.aclose()
+        await close_conversation_backends()
 
     def _cerrar_reemplazados(self, viejos: list) -> None:
         """Programa el cierre de los clientes a2a de agentes que ya no están.
@@ -817,10 +819,9 @@ class AgentRuntime:
         runtime no entiende no vuelve inválido al agente entero, pero el
         operador tiene que poder verlo en el log del pod sin entrar a la base.
 
-        Hoy `build_conversation_backend` sólo construye `redis`
-        (`astromesh/memory/factory.py:23-30`), y el `agent.schema.json` de este
-        repo todavía anuncia `sqlite`, `postgres` e `in_memory`: hasta que el
-        factory los implemente, declararlos cae por acá.
+        Hoy `build_conversation_backend` construye `redis` y `sqlite`; el
+        `agent.schema.json` de este repo todavía anuncia `postgres` e
+        `in_memory`: hasta que el factory los implemente, declararlos cae por acá.
         """
         conv = (memory_spec or {}).get("conversational")
         if not conv:
