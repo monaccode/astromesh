@@ -195,7 +195,7 @@ export const COMPONENTS: Component[] = [
     tagline:
       'One console for every coding agent: Claude Code, Codex or a shell in real terminal panes, next to native Astromesh agents and a supervisor that splits the work between them.',
     latest:
-      'v0, the multiplexer: claude, codex and shells in real terminal panes (ConPTY on Windows), tabs, a leader key, a status bar, per-project sessions and "needs you" detection. Accepted on Windows 11 with the real CLIs; built from source. Astromesh agent panes and the supervisor come in v1.',
+      'v0.0.1 is the multiplexer. v1 is on develop: Astromesh agent panes (coder, reviewer, supervisor), a localhost MCP server with workspace and pane tools, and a human confirmation for every write. It is released as 0.1.0 once core 0.76.0 is on PyPI.',
     install: 'cargo install --git https://github.com/monaccode/astromesh-orrery --tag v0.0.1',
     href: '/astromesh/orrery/introduction/',
     repo: 'https://github.com/monaccode/astromesh-orrery',
