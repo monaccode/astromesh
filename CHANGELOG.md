@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   un solo usuario (Orrery); nunca en despliegues compartidos/multi-tenant, donde la tool `mcp` de
   cualquier agente podría hacerle POST a servicios locales como la API del core u Ollama.
 
+- Memoria conversacional `backend: sqlite` con `connection: {path: <archivo>}` (extra
+  `astromesh[sqlite]`; sin él, el error nombra `pip install 'astromesh[sqlite]'`). Un backend por
+  archivo, compartido por los agentes que lo declaran; las sesiones se separan por `session_id`. La
+  conexión se abre en el primer uso (crea la carpeta) y `AgentRuntime.aclose()` la cierra. Ignora
+  `ttl` (avisa si se declara). Es lo que necesita un runtime local sin Redis (Orrery) para que el
+  "si" de la compuerta de confirmación llegue con el turno anterior: sin historial el modelo no
+  tiene qué repetir y nada corre. El schema acepta `connection.path`.
+
 ### Fixed
 
 - Una corrida que muere con un error genérico (no timeout ni bloqueo) ahora cierra la llamada

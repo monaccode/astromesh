@@ -271,10 +271,13 @@ invierte, la decisión de hacerlo declarativo hay que revisarla.
   # --- Memory ---
   memory:
     conversational:
-      backend: redis            # redis | postgres | sqlite
+      backend: redis            # redis | sqlite
+      connection:
+        url: redis://localhost:6379/0   # redis
+        # path: /abs/path/memory.db     # sqlite (astromesh[sqlite]); ttl is ignored
       strategy: sliding_window  # sliding_window | summary | token_budget
       max_turns: 20             # For sliding_window: how many turns to keep
-      ttl: 3600                 # Optional: time-to-live in seconds (redis)
+      ttl: 3600                 # Optional: time-to-live in seconds (redis only)
 
     semantic:                   # Optional: vector-based memory
       backend: chromadb         # pgvector | chromadb | qdrant | faiss
