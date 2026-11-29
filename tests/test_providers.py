@@ -71,6 +71,115 @@ async def test_ollama_complete():
     assert result.cost == 0.0
 
 
+# Ollama's native tool_calls, as /api/chat really sends them (Ollama 0.40).
+_OLLAMA_RAW_TOOL_CALLS = [
+    {
+        "id": "call_tgcpo4al",
+        "function": {"index": 0, "name": "read_file", "arguments": {"path": "a.txt"}},
+    }
+]
+_OPENAI_SHAPE_TOOL_CALLS = [
+    {
+        "id": "call_tgcpo4al",
+        "type": "function",
+        "function": {"name": "read_file", "arguments": '{"path": "a.txt"}'},
+    }
+]
+
+
+@respx.mock
+async def test_ollama_complete_normalizes_tool_calls_like_openai_compat():
+    """The patterns read tc["name"]; Ollama's raw shape crashed ReAct with KeyError."""
+    respx.post("http://localhost:11434/api/chat").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": _OLLAMA_RAW_TOOL_CALLS,
+                },
+                "done": True,
+            },
+        )
+    )
+    provider = OllamaProvider({"base_url": "http://localhost:11434", "model": "llama3"})
+    result = await provider.complete(MESSAGES, tools=[])
+
+    assert result.tool_calls == [
+        {"id": "call_tgcpo4al", "name": "read_file", "arguments": {"path": "a.txt"}}
+    ]
+    # Exactly what openai_compat yields for the same call.
+    assert result.tool_calls == _normalize_tool_calls(_OPENAI_SHAPE_TOOL_CALLS)
+
+
+@respx.mock
+async def test_ollama_generates_an_id_when_ollama_omits_it():
+    raw = [{"function": {"name": "grep", "arguments": {"pattern": "add"}}}] * 2
+    respx.post("http://localhost:11434/api/chat").mock(
+        return_value=httpx.Response(
+            200, json={"message": {"role": "assistant", "content": "", "tool_calls": raw}}
+        )
+    )
+    provider = OllamaProvider({"base_url": "http://localhost:11434", "model": "llama3"})
+    result = await provider.complete(MESSAGES)
+
+    ids = [tc["id"] for tc in result.tool_calls]
+    assert all(i.startswith("call_") for i in ids)
+    assert len(set(ids)) == 2
+    assert [tc["name"] for tc in result.tool_calls] == ["grep", "grep"]
+
+
+@respx.mock
+async def test_ollama_sends_echoed_tool_call_arguments_as_an_object():
+    """The patterns echo arguments as a JSON string (OpenAI wire shape); Ollama's
+    native API rejects that with a 400, so the second turn of a tool loop failed."""
+    route = respx.post("http://localhost:11434/api/chat").mock(
+        return_value=httpx.Response(200, json=OLLAMA_CHAT_RESPONSE)
+    )
+    provider = OllamaProvider({"base_url": "http://localhost:11434", "model": "llama3"})
+    messages = [
+        {"role": "user", "content": "read a.txt"},
+        {"role": "assistant", "content": "", "tool_calls": _OPENAI_SHAPE_TOOL_CALLS},
+        {"role": "tool", "content": "hello", "tool_call_id": "call_tgcpo4al"},
+    ]
+    await provider.complete(messages)
+
+    sent = json.loads(route.calls.last.request.content)["messages"]
+    assert sent[1]["tool_calls"] == [
+        {"id": "call_tgcpo4al", "function": {"name": "read_file", "arguments": {"path": "a.txt"}}}
+    ]
+    assert sent[2] == messages[2]
+    # The caller's list is not mutated.
+    assert messages[1]["tool_calls"] == _OPENAI_SHAPE_TOOL_CALLS
+
+
+@respx.mock
+async def test_ollama_stream_normalizes_tool_calls_and_sends_tools():
+    lines = [
+        {
+            "message": {"role": "assistant", "content": "", "tool_calls": _OLLAMA_RAW_TOOL_CALLS},
+            "done": False,
+        },
+        {"message": {"role": "assistant", "content": ""}, "done": True, "eval_count": 18},
+    ]
+    route = respx.post("http://localhost:11434/api/chat").mock(
+        return_value=httpx.Response(200, text="\n".join(json.dumps(x) for x in lines))
+    )
+    provider = OllamaProvider({"base_url": "http://localhost:11434", "model": "llama3"})
+    tools = [{"type": "function", "function": {"name": "read_file", "parameters": {}}}]
+    chunks = [c async for c in provider.stream(MESSAGES, tools=tools)]
+
+    assert chunks[0].tool_calls == [
+        {"id": "call_tgcpo4al", "name": "read_file", "arguments": {"path": "a.txt"}}
+    ]
+    assert chunks[1].tool_calls == []
+    assert chunks[1].done is True
+    payload = json.loads(route.calls.last.request.content)
+    assert payload["tools"][0]["function"]["name"] == "read_file"
+    assert payload["stream"] is True
+
+
 @respx.mock
 async def test_ollama_health_check_healthy():
     respx.get("http://localhost:11434/api/tags").mock(

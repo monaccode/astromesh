@@ -38,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   que su "si" del turno siguiente ya no la habilita.
 - El evento `tool_result` de una corrida ahora dice `ok: false` cuando la tool falló devolviendo
   `success: false` (p. ej. un servidor MCP que responde 500), no sólo cuando levanta.
+- El provider `ollama` ya puede llamar tools. Devolvía los `tool_calls` crudos de Ollama
+  (`{"id", "function": {"index", "name", "arguments": {...}}}`) y ReAct caía con `KeyError: 'name'`
+  en la primera llamada; ahora `complete` y `stream` los entregan con la forma canónica de
+  `openai_compat` (`{"id", "name", "arguments": <dict>}`), con un `id` generado si Ollama no lo
+  manda. Además, los `tool_calls` que el patrón devuelve al modelo (con `arguments` como string
+  JSON) se reescriben como objeto antes de mandarlos, porque la API nativa de Ollama rechaza el
+  string con un 400 y la segunda vuelta del ciclo fallaba. `stream` ahora pasa `tools` convertidas
+  y `CompletionChunk` suma `tool_calls` (vacío por defecto).
 
 ## [0.75.1] - 2026-11-23
 
