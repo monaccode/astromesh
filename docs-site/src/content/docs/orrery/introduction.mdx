@@ -13,11 +13,12 @@ An orrery is the mechanical model of the solar system: many bodies moving at onc
 one center. **Astromesh Orrery** is a terminal multiplexer for coding agents, written in Rust,
 where that center is the Astromesh runtime.
 
-<Aside type="caution" title="Status: v0 (0.0.1)">
-v0, the multiplexer, is out: [github.com/monaccode/astromesh-orrery](https://github.com/monaccode/astromesh-orrery)
-(Apache-2.0). Build it from source with Rust 1.88+:
-`cargo install --git https://github.com/monaccode/astromesh-orrery --tag v0.0.1`. Astromesh agent
-panes and the supervisor (v1) are not built yet; the sections below describe the whole design.
+<Aside type="caution" title="Status: v0 released (0.0.1), v1 on develop">
+v0, the multiplexer, is released as `v0.0.1`. v1 (Astromesh agent panes, the MCP workspace and pane
+tools, the confirmation gate and the supervisor) is on `develop` and passed its acceptance with a
+local model, except the supervisor's hand-off to the reviewer, which needs a stronger model. It ships as
+`0.1.0` once Astromesh core 0.76.0 is on PyPI. Build it from source with Rust 1.88+:
+`cargo install --git https://github.com/monaccode/astromesh-orrery --branch develop`.
 </Aside>
 
 ## Two kinds of panes
