@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -35,7 +35,7 @@ wheels = [
 
 [[package]]
 name = "astromesh"
-version = "0.75.1"
+version = "0.76.0"
 source = { editable = "../" }
 dependencies = [
     { name = "astromesh-okf" },

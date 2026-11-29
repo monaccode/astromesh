@@ -1,3 +1,3 @@
 """Astromesh Agent Runtime Platform."""
 
-__version__ = "0.75.1"
+__version__ = "0.76.0"

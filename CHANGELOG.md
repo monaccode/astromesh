@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-11-29
+
 ### Added
 
 - El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
