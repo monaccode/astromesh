@@ -216,7 +216,7 @@ def _truncate(text: str | None, limit: int) -> str:
 # conocía, el pod arrancó feliz, y la escritura al ERP siguió sin gatear hasta
 # que alguien entró al pod a mirar.
 #
-# `confirm` va en las comunes A PROPÓSITO aunque sólo lo lea `integration`: mal
+# `confirm` va en las comunes A PROPÓSITO aunque sólo lo lean `integration` y `mcp`: mal
 # puesto ya tiene su propio warning más abajo, que además explica por qué no
 # gatea. Reportarlo dos veces taparía el bueno.
 # `max_result_tokens` también: vale para todos los tipos (orchestration/observaciones.py).
@@ -1073,8 +1073,8 @@ class AgentRuntime:
                     "una clave" if len(sobrantes) == 1 else "claves",
                     ", ".join(sobrantes),
                 )
-            if tool_type != "integration" and tool_def.get("confirm"):
-                # `confirm` sólo lo lee la rama `integration` (más abajo). En
+            if tool_type not in ("integration", "mcp") and tool_def.get("confirm"):
+                # `confirm` sólo lo leen las ramas `integration` y `mcp` (más abajo). En
                 # cualquier otro tipo de tool es un permiso mal escrito que
                 # nunca gatea nada — exactamente lo que la Global Constraint
                 # pide no silenciar. No es un `raise` como el de la rama
@@ -1084,7 +1084,8 @@ class AgentRuntime:
                 # tiene que enterarse.
                 logger.warning(
                     "agent %r declara confirm=%r en la tool %r de tipo %r, que no es "
-                    "'integration' — se ignora, esa tool nunca va a pedir confirmación.",
+                    "'integration' ni 'mcp' — se ignora, esa tool nunca va a pedir "
+                    "confirmación.",
                     metadata["name"],
                     tool_def.get("confirm"),
                     tool_def.get("name"),
@@ -1262,7 +1263,10 @@ class AgentRuntime:
                 # Sin red a propósito: la instantánea de tools la trae el
                 # manifiesto (CLARUS la descubrió) y la credencial llega recién
                 # por corrida. Levanta como `api` si la ficha no cierra.
+                # `servidor_de_mcp` valida `confirm`: sólo nombres de `tools[]`, y
+                # una `writes: true` sin `mode: propose` únicamente si está ahí.
                 servidor = servidor_de_mcp(tool_def)
+                confirmadas = set(servidor.confirm)
                 resolver = self._credential_resolver()
                 for t in servidor.tools:
                     nombre = nombre_de_tool(servidor.name, t.name)
@@ -1275,18 +1279,22 @@ class AgentRuntime:
                             f"tool mcp {servidor.name!r}: '{t.name}' se registraría como "
                             f"'{nombre}', que el agente ya tiene"
                         )
+                    # Una `writes: true` en `confirm` (sin `mode`) llama al
+                    # servidor como una de lectura: lo que la frena es la
+                    # compuerta de `tool_fn`, por `needs_confirmation`.
                     tools.register_internal(
                         name=nombre,
                         handler=(
                             handler_de_propuesta(
                                 nombre, "mcp", servidor.name, t.name, t.input_schema
                             )
-                            if t.writes
+                            if t.mode == "propose"
                             else handler_de_tool(servidor, t, resolver)
                         ),
                         description=t.description,
                         parameters=t.input_schema,
                         rate_limit=servidor.rate_limit,
+                        needs_confirmation=t.name in confirmadas,
                     )
                     vigiladas[nombre] = (
                         f"tool mcp {servidor.name!r}: '{t.name}'",
@@ -2332,7 +2340,10 @@ class Agent:
                     tool_span.set_attribute("tool_args", args)
                     tool_span.set_attribute("tool_result", _truncate(str(observation), 5_000))
                     tracing.finish_span(tool_span)
-                    _emit(on_event, {"type": "tool_result", "id": call_id, "ok": True})
+                    # Una tool que falla no levanta: devuelve `success: False`
+                    # (`ToolRegistry.execute`). Eso también es un fallo.
+                    ok = not (isinstance(observation, dict) and observation.get("success") is False)
+                    _emit(on_event, {"type": "tool_result", "id": call_id, "ok": ok})
                     return observation
                 except asyncio.CancelledError:
                     tool_span.set_attribute("cancelled", True)
@@ -2566,6 +2577,12 @@ class Agent:
             raise
         except Exception as e:
             logger.exception("agent.run failed agent=%s session=%s", self.name, session_id)
+            # Igual que el timeout: la persona nunca vio la respuesta que
+            # explicaba la propuesta, así que su próximo "sí" no la habilita.
+            if desde_humano:
+                pendiente = _PENDIENTES.pendiente(session_id)
+                if pendiente is not None and not pendiente["ok"]:
+                    _PENDIENTES.cerrar(session_id)
             root_span.set_attribute("error_message", str(e))
             tracing.finish_span(root_span, status=SpanStatus.ERROR)
             # Un error antes de los guardrails de entrada: la query sin filtrar

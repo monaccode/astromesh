@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
+  forma que `AgentRunRequest.connections` (objeto o `null`; otra cosa es un `error` y no corre), y
+  las pasa a la corrida sin loguearlas, trazarlas ni devolverlas. El evento `done` suma `pendiente`
+  (`{"tool", "argumentos"}` o `null`): la llamada gateada que la sesión deja esperando un "si" tras
+  este turno.
+- `confirm` vale en las tools `type: mcp`: lista nombres de `tools[]` (tal como los declara la
+  ficha) que piden un "si" humano antes de cada llamada, con la misma compuerta que las
+  integraciones (un pendiente por sesión; el turno `origen: humano` que confirma habilita la
+  llamada idéntica una vez, un turno `agente` nunca). Una tool `writes: true` ahora vale también sin
+  `mode: propose` si está en `confirm`: llama al servidor, detrás de la compuerta. `writes: true`
+  sin `propose` y fuera de `confirm` sigue siendo un error de carga, igual que un nombre en
+  `confirm` que no está en `tools[]`. `confirm` en un `mcp` ya no dispara el warning de "se ignora".
+- Loopback opcional para servidores MCP locales: con `ASTROMESH_MCP_ALLOW_LOOPBACK=1` (exacto,
+  leído en cada llamada) una tool `type: mcp` puede apuntar a `127.0.0.1`, `::1` o `localhost`
+  (sólo si resuelve únicamente a esas dos). Existe para clientes locales como Orrery, que levanta
+  su servidor MCP en `127.0.0.1` y lanza su runtime con la variable. Todo otro rango privado
+  (`10/8`, `192.168/16`, `169.254.169.254`, el resto de `127/8`, `::ffff:127.0.0.1`) sigue
+  bloqueado, y las integraciones (tools `api`) nunca reciben loopback, con o sin la variable. La
+  variable vale para todo el proceso y cualquier puerto de loopback: es para un runtime local de
+  un solo usuario (Orrery); nunca en despliegues compartidos/multi-tenant, donde la tool `mcp` de
+  cualquier agente podría hacerle POST a servicios locales como la API del core u Ollama.
+
+### Fixed
+
+- Una corrida que muere con un error genérico (no timeout ni bloqueo) ahora cierra la llamada
+  gateada que dejó pendiente sin confirmar, igual que el timeout: la persona nunca vio el aviso, así
+  que su "si" del turno siguiente ya no la habilita.
+- El evento `tool_result` de una corrida ahora dice `ok: false` cuando la tool falló devolviendo
+  `success: false` (p. ej. un servidor MCP que responde 500), no sólo cuando levanta.
+
 ## [0.75.1] - 2026-11-23
 
 ### Fixed
