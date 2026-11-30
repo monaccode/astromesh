@@ -280,12 +280,27 @@ def _construir_chain(wf_result, agent_name: str, grafo: dict) -> dict:
 async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Request):
     if not _runtime:
         raise HTTPException(status_code=503, detail="Runtime not initialized")
+    provider_key = http_request.headers.get("X-Astromesh-Provider-Key")
+    provider_name = http_request.headers.get("X-Astromesh-Provider-Name")
+    byok = bool(provider_key and provider_name)
+    # A managed agent's requests go through the Shockfront firewall; a per-request provider
+    # override would send them straight to another provider and skip it. Checked before the
+    # `try` so the 400 is not turned into a 500 by the catch-all below.
+    if byok and getattr(_runtime, "uses_shockfront", lambda _: False)(agent_name):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "provider_override_not_allowed",
+                "message": (
+                    "This agent's models are managed by Shockfront; a per-request provider "
+                    "override is not allowed."
+                ),
+            },
+        )
     try:
         context = dict(request.context) if request.context else {}
 
-        provider_key = http_request.headers.get("X-Astromesh-Provider-Key")
-        provider_name = http_request.headers.get("X-Astromesh-Provider-Name")
-        if provider_key and provider_name:
+        if byok:
             context["_provider_override"] = {"name": provider_name, "key": provider_key}
 
         logger.debug(

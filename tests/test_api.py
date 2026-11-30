@@ -148,3 +148,51 @@ def test_run_response_usage_defaults_to_none():
     resp = AgentRunResponse(answer="hello")
     assert resp.usage is None
     assert resp.steps == []
+
+
+_BYOK = {"X-Astromesh-Provider-Name": "openai", "X-Astromesh-Provider-Key": "sk-byok-secreto"}
+
+
+def _byok_runtime(monkeypatch, *, shockfront):
+    from astromesh.api.routes import agents as agents_module
+
+    class FakeRuntime:
+        def __init__(self):
+            self.calls = []
+
+        def uses_shockfront(self, name):
+            return shockfront
+
+        async def run(self, *args, **kwargs):
+            self.calls.append((args, kwargs))
+            return {"answer": "ok", "steps": []}
+
+    rt = FakeRuntime()
+    monkeypatch.setattr(agents_module, "_runtime", rt)
+    return rt
+
+
+async def test_byok_override_refused_for_a_shockfront_agent(client, monkeypatch):
+    rt = _byok_runtime(monkeypatch, shockfront=True)
+    resp = await client.post("/v1/agents/sf-agent/run", json={"query": "hola"}, headers=_BYOK)
+    assert resp.status_code == 400
+    detail = resp.json()["detail"]
+    assert detail["error"] == "provider_override_not_allowed"
+    assert "managed by Shockfront" in detail["message"]
+    assert "sk-byok-secreto" not in resp.text
+    assert rt.calls == [], "the agent must not run"
+
+
+async def test_byok_override_still_accepted_for_a_direct_agent(client, monkeypatch):
+    rt = _byok_runtime(monkeypatch, shockfront=False)
+    resp = await client.post("/v1/agents/direct/run", json={"query": "hola"}, headers=_BYOK)
+    assert resp.status_code == 200
+    ((args, _kwargs),) = rt.calls
+    assert args[3]["_provider_override"] == {"name": "openai", "key": "sk-byok-secreto"}
+
+
+async def test_shockfront_agent_without_override_headers_runs(client, monkeypatch):
+    rt = _byok_runtime(monkeypatch, shockfront=True)
+    resp = await client.post("/v1/agents/sf-agent/run", json={"query": "hola"})
+    assert resp.status_code == 200
+    assert len(rt.calls) == 1

@@ -77,6 +77,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `latency_optimized` o `round_robin` loguea un WARNING con agente, rol y estrategia (sin llaves):
   con esas estrategias un prompt bloqueado se puede reenviar y lo contesta el candidato directo. El
   agente carga igual; la documentación recomienda una estrategia que respete el orden.
+- `/v1/agents/{name}/run` rechaza con `400 provider_override_not_allowed` los headers
+  `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key` (BYOK) cuando el agente tiene un
+  candidato `shockfront` en algún rol: el override saltaría el firewall. Un agente sin `shockfront`
+  los sigue aceptando. El WebSocket no arma override, así que no cambia.
 
 ### Fixed
 
