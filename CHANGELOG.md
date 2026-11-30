@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Agent.run` registra un `ProviderBlockedError` en INFO (`agent.run blocked by provider`, con
   agente, sesión y regla; sin traceback ni prompt) en vez de `agent.run failed` con traceback, y el
   episodio queda como `blocked` con la regla y sin la query, no como `error`.
+- Al construir un agente, un router que mezcla candidatos `shockfront` y directos bajo
+  `latency_optimized` o `round_robin` loguea un WARNING con agente, rol y estrategia (sin llaves):
+  con esas estrategias un prompt bloqueado se puede reenviar y lo contesta el candidato directo. El
+  agente carga igual; la documentación recomienda una estrategia que respete el orden.
 
 ### Fixed
 

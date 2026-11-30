@@ -237,3 +237,78 @@ async def test_a_block_is_logged_at_info_without_traceback_or_prompt(tmp_path, m
     assert kwargs["resultado"] == "blocked"
     assert kwargs["regla"] == "pii.input"
     assert kwargs["query"] is None
+
+
+async def _runtime_with(tmp_path, monkeypatch, model_spec, name="mix-agent"):
+    monkeypatch.setenv("SHOCKFRONT_KEY", "sf_live_secreto")
+    agent = {
+        "apiVersion": "astromesh/v1",
+        "kind": "Agent",
+        "metadata": {"name": name, "version": "0.1.0"},
+        "spec": {
+            "identity": {"description": "demo"},
+            "model": model_spec,
+            "prompts": {"system": "sos un agente"},
+            "orchestration": {"pattern": "react", "max_iterations": 2},
+        },
+    }
+    config_dir = tmp_path / "config"
+    (config_dir / "agents").mkdir(parents=True)
+    (config_dir / "agents" / f"{name}.agent.yaml").write_text(yaml.safe_dump(agent))
+    runtime = AgentRuntime(config_dir=str(config_dir))
+    await runtime.bootstrap()
+    assert name in runtime._agents, runtime._agent_errors
+    return runtime
+
+
+_SF = {
+    "source": "shockfront",
+    "model": "soporte-rapido",
+    "endpoint": "https://edge.test/managed/v1",
+}
+_OLLAMA = {"source": "ollama", "model": "llama3", "endpoint": "http://ollama.test:11434"}
+
+
+@pytest.mark.parametrize("strategy", ["latency_optimized", "round_robin"])
+async def test_mixed_router_under_reordering_strategy_warns(
+    tmp_path, monkeypatch, caplog, strategy
+):
+    spec = {"primary": _SF, "fallback": _OLLAMA, "routing": {"strategy": strategy}}
+    with caplog.at_level(logging.WARNING):
+        await _runtime_with(tmp_path, monkeypatch, spec)
+    warnings = [r.getMessage() for r in caplog.records if "mixes shockfront" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "mix-agent" in warnings[0]
+    assert "default" in warnings[0]
+    assert strategy in warnings[0]
+    assert "sf_live_secreto" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"primary": _SF, "fallback": _OLLAMA, "routing": {"strategy": "cost_optimized"}},
+        {
+            "primary": _SF,
+            "fallback": dict(_SF, model="otro"),
+            "routing": {"strategy": "round_robin"},
+        },
+        {"primary": _OLLAMA, "routing": {"strategy": "latency_optimized"}},
+    ],
+    ids=["order-preserving", "all-shockfront", "no-shockfront"],
+)
+async def test_no_mix_warning_otherwise(tmp_path, monkeypatch, caplog, spec):
+    with caplog.at_level(logging.WARNING):
+        await _runtime_with(tmp_path, monkeypatch, spec)
+    assert "mixes shockfront" not in caplog.text
+
+
+async def test_uses_shockfront(tmp_path, monkeypatch):
+    runtime = await _runtime_with(tmp_path, monkeypatch, {"primary": _OLLAMA, "fallback": _SF})
+    assert runtime.uses_shockfront("mix-agent") is True
+    assert runtime.uses_shockfront("does-not-exist") is False
+
+
+async def test_uses_shockfront_false_without_shockfront(tmp_path, monkeypatch):
+    runtime = await _runtime_with(tmp_path, monkeypatch, {"primary": _OLLAMA})
+    assert runtime.uses_shockfront("mix-agent") is False

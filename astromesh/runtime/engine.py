@@ -435,6 +435,45 @@ def _warn_unconsumed_keys(block: dict, source: str) -> None:
         )
 
 
+# Strategies that can put a later candidate ahead of the first one on a given request. With a
+# shockfront candidate next to a direct one, a prompt the firewall blocked can be resubmitted and
+# land on the direct candidate, unfiltered.
+_REORDERING_STRATEGIES = frozenset({"latency_optimized", "round_robin"})
+
+
+def _is_shockfront(provider) -> bool:
+    from astromesh.providers.shockfront import ShockfrontProvider
+
+    return isinstance(provider, ShockfrontProvider)
+
+
+def routers_use_shockfront(routers: dict) -> bool:
+    """True if any role router has a shockfront candidate."""
+    return any(
+        _is_shockfront(p) for r in routers.values() for p in getattr(r, "_providers", {}).values()
+    )
+
+
+def warn_mixed_shockfront_routers(agent_name: str, routers: dict) -> None:
+    """Warn when a router mixes shockfront and direct candidates under a reordering strategy."""
+    for role, router in routers.items():
+        providers = list(getattr(router, "_providers", {}).values())
+        strategy = str(getattr(router, "_strategy", ""))
+        if strategy not in _REORDERING_STRATEGIES:
+            continue
+        managed = [p for p in providers if _is_shockfront(p)]
+        if managed and len(managed) < len(providers):
+            logger.warning(
+                "agent %r role %r mixes shockfront and non-shockfront candidates under "
+                "strategy %r: a request the firewall blocked can be sent again and be answered "
+                "by the direct candidate. Use an order-preserving strategy (e.g. cost_optimized "
+                "with the shockfront candidate first) or only shockfront candidates.",
+                agent_name,
+                role,
+                strategy,
+            )
+
+
 def build_candidate_provider(block: dict):
     """Build a provider instance from a candidate/legacy block.
 
@@ -754,6 +793,11 @@ class AgentRuntime:
     def has_chain(self, agent_name: str) -> bool:
         return chain_workflow_name(agent_name) in self._compiled_chains
 
+    def uses_shockfront(self, agent_name: str) -> bool:
+        """True if the built agent has a shockfront candidate in any of its role routers."""
+        agent = self._agents.get(agent_name)
+        return agent is not None and routers_use_shockfront(getattr(agent, "_routers", {}) or {})
+
     @property
     def agent_configs(self) -> dict:
         """Configs crudos de los agentes; los usa la ruta para leer `spec.chain`."""
@@ -1004,6 +1048,7 @@ class AgentRuntime:
             )
         model_spec = spec.get("model", {})
         routers = self._build_role_routers(model_spec)
+        warn_mixed_shockfront_routers(metadata["name"], routers)
         memory_spec = spec.get("memory", {})
         # El backend conversacional se CONSTRUYE acá o no existe: sin esta
         # línea `MemoryManager._conversation` queda en None, y entonces

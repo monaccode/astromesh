@@ -191,6 +191,10 @@ spec:
 A direct fallback can bypass the firewall: if a managed primary has a non-Shockfront fallback (like `ollama` above), any non-block error on the primary sends the request to that fallback, unfiltered. Blocks never fall back, but timeouts, `managed.*` and 401 do. That layout is your choice; use only Shockfront candidates if every request must go through the firewall.
 :::
 
+:::caution[Keep mixed routers on an order-preserving strategy]
+Keep a router that mixes Shockfront and direct candidates on an order-preserving strategy (`cost_optimized` with the Shockfront candidate first). Under `latency_optimized` or `round_robin` the direct candidate can come first on a later request, so a prompt the firewall blocked can be sent again and be answered by the direct candidate, unfiltered. The agent still loads, and the runtime logs a warning naming the agent, role and strategy.
+:::
+
 **`providers.yaml` form:**
 
 ```yaml
