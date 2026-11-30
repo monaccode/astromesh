@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pedido por política. `ModelRouter.route` lo trata como final para cualquier fuente que lo
   lance: no prueba el siguiente candidato (un fallback directo saltaría el firewall) ni suma al
   circuit breaker, y en el camino `provider_override` se propaga sin envolver.
+- Un 403 de la fuente `shockfront` cuyo cuerpo no se puede leer ni parsear pero que trae el header
+  `x-shockfront-request-id` del edge falla cerrado: `ProviderBlockedError` sin regla, con el
+  request id en el hint. Sin ese header sigue siendo un error HTTP común.
 
 - El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
   forma que `AgentRunRequest.connections` (objeto o `null`; otra cosa es un `error` y no corre), y

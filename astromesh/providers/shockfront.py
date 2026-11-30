@@ -29,10 +29,14 @@ from .openai_compat import OpenAICompatProvider
 DEFAULT_ENDPOINT = "https://gw.shockfront.ai/managed/v1"
 DEFAULT_KEY_ENV = "SHOCKFRONT_KEY"
 
-# Chunk ids the edge uses to end a stream early (contract C5). Both carry
+# Chunk ids the edge uses to end a stream early. Both carry
 # finish_reason "content_filter"; only the id tells a policy cut from a provider failure.
 _STREAM_CUT_ID = "shockfront-cut"
 _STREAM_UPSTREAM_ERROR_ID = "shockfront-upstream-error"
+
+# Response header the edge sets on every response it produces. A 403 that carries it came from the
+# edge itself, not from a proxy or CDN in front of it.
+_REQUEST_ID_HEADER = "x-shockfront-request-id"
 
 # One sentence per Shockfront error code. Codes absent here (edge.bad_request,
 # edge.rate_limited, edge.upstream_error, upstream_<status>, ...) keep the base hint, which
@@ -103,14 +107,29 @@ class ShockfrontProvider(OpenAICompatProvider):
         ``edge.policy_unavailable`` (the edge has no valid policy bundle) on purpose: failing closed
         is right, since falling over to a direct source would run the agent with no policy at all.
         ``shockfront_error`` bodies get a hint per code. Anything else (not JSON, another error
-        type, a blocked type on another status) goes to the base class, unchanged.
+        type, a blocked type on another status) goes to the base class, unchanged, with one
+        exception: a 403 whose body cannot be read or parsed but that carries the edge's request-id
+        header raises ``ProviderBlockedError(rule=None)``. The edge answered and refused; without the
+        body there is no telling a block from anything else, so it fails closed.
         """
         if not resp.is_error:
             return
         try:
             await resp.aread()
             body = resp.json()
-        except Exception:  # noqa: BLE001  (an unreadable body falls back to the base error)
+        except (httpx.HTTPError, httpx.StreamError, ValueError):
+            # ValueError covers invalid JSON and undecodable text.
+            if resp.status_code == 403 and resp.headers.get(_REQUEST_ID_HEADER):
+                raise ProviderBlockedError(
+                    f"Shockfront refused the request for alias {model!r} (403) and its response "
+                    "body could not be read.",
+                    rule=None,
+                    hint=(
+                        "Treated as a firewall block, so it was not retried or sent to a fallback. "
+                        "Look up the request id "
+                        f"{resp.headers.get(_REQUEST_ID_HEADER)!r} in the Shockfront console."
+                    ),
+                ) from None
             body = None
         error = body.get("error") if isinstance(body, dict) else None
         if not isinstance(error, dict):
@@ -155,7 +174,7 @@ class ShockfrontProvider(OpenAICompatProvider):
         marker = chunk_data.get("id") if isinstance(chunk_data, dict) else None
         if marker == _STREAM_CUT_ID:
             raise ProviderBlockedError(
-                f"Shockfront's StreamGuard cut the stream for alias {model!r} on policy grounds.",
+                f"The edge's output guard cut the stream for alias {model!r} on policy grounds.",
                 rule=None,
                 hint=(
                     "The output broke a policy mid-stream, so the stream ended and was not "

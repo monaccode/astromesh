@@ -87,7 +87,7 @@ async def test_sends_both_auth_headers_and_alias():
     assert json.loads(req.content)["model"] == "soporte-rapido"
     assert r.provider == "shockfront"
     assert r.cost == 0.0
-    # F11: the response reports the alias the agent asked for, not the edge's target model.
+    # The response reports the alias the agent asked for, not the edge's target model.
     assert r.model == "soporte-rapido"
     assert KEY not in repr(p)
 
@@ -255,7 +255,7 @@ async def test_stream_ok():
         (403, "<html>Cloudflare</html>"),  # not JSON
         (403, {"error": {"type": "invalid_request_error", "message": "nope"}}),  # upstream 403
         (403, {"error": {"type": "shockfront_error", "code": "edge.bad_request", "message": "x"}}),
-        (500, blocked_body("pii.input")),  # blocked type but not 403: C5 says 403 only
+        (500, blocked_body("pii.input")),  # blocked type but not 403: a block is 403 only
         (403, {"error": "blocked"}),  # error is not an object
         (403, ["not", "a", "dict"]),
     ],
@@ -354,3 +354,68 @@ async def test_health_check_uses_models_list():
     )
     assert await _provider().health_check() is True
     assert route.calls.last.request.headers["x-shockfront-key"] == KEY
+
+
+class _BrokenStream(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        raise httpx.ReadError("connection reset")
+        yield b""  # pragma: no cover
+
+    async def aclose(self):
+        pass
+
+
+RID = {"x-shockfront-request-id": "req-123"}
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: httpx.Response(403, headers=RID, text="<html>not json</html>"),
+        lambda: httpx.Response(403, headers=RID, content=b"\xff\xfe\xfa"),
+    ],
+    ids=["not-json", "undecodable"],
+)
+@respx.mock
+async def test_unparseable_403_from_the_edge_fails_closed(make):
+    respx.post(URL).mock(return_value=make())
+    with pytest.raises(ProviderBlockedError) as exc:
+        await _provider().complete(MESSAGES)
+    assert exc.value.rule is None
+    assert "req-123" in exc.value.hint
+    _no_key(exc.value)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda: httpx.Response(403, headers=RID, text="gateway says no"),
+        # On the stream path the body is read inside _raise_for_status, so a read error lands there.
+        lambda: httpx.Response(403, headers=RID, stream=_BrokenStream()),
+    ],
+    ids=["not-json", "unreadable"],
+)
+@respx.mock
+async def test_unparseable_403_from_the_edge_fails_closed_on_stream(make):
+    respx.post(URL).mock(return_value=make())
+    with pytest.raises(ProviderBlockedError) as exc:
+        [c async for c in _provider().stream(MESSAGES)]
+    assert exc.value.rule is None
+
+
+@respx.mock
+async def test_unparseable_403_without_the_edge_header_stays_plain():
+    respx.post(URL).mock(return_value=httpx.Response(403, text="<html>Cloudflare</html>"))
+    with pytest.raises(ModelProviderError) as exc:
+        await _provider().complete(MESSAGES)
+    assert not isinstance(exc.value, ProviderBlockedError)
+    assert exc.value.code == "model_provider_http_error"
+
+
+@respx.mock
+async def test_parsed_non_block_403_with_the_edge_header_stays_plain():
+    body = {"error": {"type": "invalid_request_error", "message": "nope"}}
+    respx.post(URL).mock(return_value=httpx.Response(403, headers=RID, json=body))
+    with pytest.raises(ModelProviderError) as exc:
+        await _provider().complete(MESSAGES)
+    assert not isinstance(exc.value, ProviderBlockedError)
