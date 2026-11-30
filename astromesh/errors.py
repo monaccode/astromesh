@@ -195,4 +195,5 @@ def model_provider_error_payload(exc: ModelProviderError) -> dict[str, Any]:
         "error": exc.code,
         "message": str(exc),
         "hint": exc.hint,
+        "rule": getattr(exc, "rule", None),
     }

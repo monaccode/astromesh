@@ -57,6 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "si" de la compuerta de confirmación llegue con el turno anterior: sin historial el modelo no
   tiene qué repetir y nada corre. El schema acepta `connection.path`.
 
+### Changed
+
+- `/v1/agents/{name}/run` responde 403 a un `ProviderBlockedError` (un bloqueo de Shockfront); el
+  resto de `ModelProviderError` sigue en 502. El payload de error suma `rule` (el código de
+  Shockfront, o `null` si no es un bloqueo) y el WebSocket manda
+  `error: "model_provider_blocked"` y `rule`.
+
 ### Fixed
 
 - Una corrida que muere con un error genérico (no timeout ni bloqueo) ahora cierra la llamada

@@ -5,7 +5,7 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from astromesh.api.usage import usage_from_trace
-from astromesh.errors import AgentRunTimeout
+from astromesh.errors import AgentRunTimeout, ProviderBlockedError
 from astromesh.runtime.engine import _PENDIENTES
 
 router = APIRouter()
@@ -124,6 +124,9 @@ async def _run_and_stream(
             await run_task
         except asyncio.CancelledError:
             pass
+        except ProviderBlockedError:
+            # Not a crash: the same exception is handled right below.
+            pass
         except Exception:
             logger.exception(
                 "run task raised during teardown agent=%s session=%s", agent_name, session_id
@@ -139,6 +142,19 @@ async def _run_and_stream(
                 "message": str(e),
                 "agent": e.agent,
                 "timeout_seconds": e.timeout_seconds,
+            },
+            websocket,
+        )
+        return
+    except ProviderBlockedError as e:
+        # A policy block is not a crash: one info line, never the prompt.
+        logger.info("agent run blocked agent=%s session=%s rule=%s", agent_name, session_id, e.rule)
+        await manager.send_message(
+            {
+                "type": "error",
+                "error": "model_provider_blocked",
+                "message": str(e),
+                "rule": e.rule,
             },
             websocket,
         )

@@ -11,6 +11,7 @@ from astromesh.errors import (
     AgentConfigError,
     AgentRunTimeout,
     ModelProviderError,
+    ProviderBlockedError,
     model_provider_error_payload,
 )
 
@@ -351,6 +352,8 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
         ) from e
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ModelProviderError as e:
         raise HTTPException(status_code=502, detail=model_provider_error_payload(e)) from e
     except Exception as e:

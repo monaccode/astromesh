@@ -62,6 +62,36 @@ async def test_run_agent_model_provider_error_returns_502(client, monkeypatch):
     assert detail["error"] == "model_dns_resolution_failed"
     assert "DNS" in detail["message"]
     assert detail["hint"]
+    assert detail["rule"] is None
+
+
+async def _run_blocked(client, monkeypatch, **kwargs):
+    from astromesh.api.routes import agents as agents_module
+    from astromesh.errors import ProviderBlockedError
+
+    class FakeRuntime:
+        async def run(self, *_args, **_kwargs):
+            raise ProviderBlockedError("Shockfront blocked ...", **kwargs)
+
+    monkeypatch.setattr(agents_module, "_runtime", FakeRuntime())
+    return await client.post("/v1/agents/any-agent/run", json={"query": "hello"})
+
+
+async def test_run_agent_blocked_returns_403_with_rule(client, monkeypatch):
+    resp = await _run_blocked(client, monkeypatch, rule="pii.input", hint="h")
+    assert resp.status_code == 403
+    assert resp.json()["detail"] == {
+        "error": "model_provider_blocked",
+        "message": "Shockfront blocked ...",
+        "hint": "h",
+        "rule": "pii.input",
+    }
+
+
+async def test_run_agent_blocked_by_stream_cut_has_null_rule(client, monkeypatch):
+    resp = await _run_blocked(client, monkeypatch, rule=None)
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["rule"] is None
 
 
 async def test_create_agent_minimal_returns_201(client):

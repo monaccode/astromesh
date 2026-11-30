@@ -200,6 +200,24 @@ def test_a_failing_run_sends_error_not_silence(client, mock_runtime):
     assert "explotó" in events[-1]["message"]
 
 
+def test_a_blocked_run_sends_error_with_code_and_rule(client, mock_runtime, caplog):
+    from astromesh.errors import ProviderBlockedError
+
+    mock_runtime.run = AsyncMock(side_effect=ProviderBlockedError("bloqueado", rule="pii.input"))
+
+    with caplog.at_level(logging.INFO), client.websocket_connect("/v1/ws/agent/demo") as ws:
+        ws.send_json({"query": "hola"})
+        events = _drain(ws)
+
+    assert events[-1] == {
+        "type": "error",
+        "error": "model_provider_blocked",
+        "message": "bloqueado",
+        "rule": "pii.input",
+    }
+    assert not [r for r in caplog.records if r.exc_info]
+
+
 def test_an_unknown_agent_sends_error(client, mock_runtime):
     mock_runtime.run = AsyncMock(side_effect=ValueError("Agent 'nope' not found"))
 
