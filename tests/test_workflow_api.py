@@ -101,3 +101,15 @@ async def test_run_workflow_timeout_devuelve_504(mock_engine):
         resp = await ac.post("/v1/workflows/wf-alpha/run", json={"query": "hi"})
     assert resp.status_code == 504
     assert resp.json()["detail"] == {"error": "timeout", "agent": "a", "timeout_seconds": 60}
+
+
+async def test_run_workflow_bloqueado_devuelve_403_con_rule(mock_engine):
+    from astromesh.errors import ProviderBlockedError
+
+    mock_engine.run = AsyncMock(side_effect=ProviderBlockedError("blocked", rule="pii.input"))
+    set_workflow_engine(mock_engine)
+    async with AsyncClient(transport=ASGITransport(app=_make_app()), base_url="http://test") as ac:
+        resp = await ac.post("/v1/workflows/wf-alpha/run", json={"query": "hi"})
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["error"] == "model_provider_blocked"
+    assert resp.json()["detail"]["rule"] == "pii.input"

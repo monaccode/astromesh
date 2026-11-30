@@ -7,7 +7,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from astromesh.errors import AgentRunTimeout
+from astromesh.errors import (
+    AgentRunTimeout,
+    ProviderBlockedError,
+    model_provider_error_payload,
+)
 from astromesh.workflow.loader import WorkflowLoader
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
@@ -188,6 +192,8 @@ async def run_workflow(name: str, request: WorkflowRunRequest):
             status_code=504,
             detail={"error": "timeout", "agent": e.agent, "timeout_seconds": e.timeout_seconds},
         ) from e
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:

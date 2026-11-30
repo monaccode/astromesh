@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Un 403 de la fuente `shockfront` cuyo cuerpo no se puede leer ni parsear pero que trae el header
   `x-shockfront-request-id` del edge falla cerrado: `ProviderBlockedError` sin regla, con el
   request id en el hint. Sin ese header sigue siendo un error HTTP común.
+- Un `ProviderBlockedError` en un paso de workflow o en un eslabón de `spec.chain` sube igual que
+  `AgentRunTimeout`: no se reintenta (`retry`), no va a `on_error` (tampoco `continue`, ni en una
+  rama `parallel`) y la corrida termina. `/v1/agents/{name}/run` por el camino de la cadena y
+  `/v1/workflows/{name}/run` responden `403` con `rule`, como la corrida directa.
 
 - El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
   forma que `AgentRunRequest.connections` (objeto o `null`; otra cosa es un `error` y no corre), y
