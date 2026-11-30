@@ -45,6 +45,27 @@ class ModelProviderError(RuntimeError):
         self.__cause__ = cause
 
 
+class ProviderBlockedError(ModelProviderError):
+    """A provider refused the request on policy grounds; the refusal is final.
+
+    This is not a provider failure: the prompt itself was blocked (for example by the
+    Shockfront firewall). The router must not fall over to another candidate, because a
+    direct fallback would bypass the firewall, and it must not count the block toward the
+    circuit breaker. ``rule`` is the provider's rule code, or ``None`` when it gave none.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        rule: str | None,
+        hint: str = "",
+        cause: BaseException | None = None,
+    ) -> None:
+        self.rule = rule
+        super().__init__(message, hint=hint, code="model_provider_blocked", cause=cause)
+
+
 def explain_no_eligible_providers(registered_provider_names: list[str]) -> ModelProviderError:
     """All registered providers were skipped (e.g. circuit open, capability filter)."""
     reg = ", ".join(registered_provider_names) if registered_provider_names else "(none)"

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ProviderBlockedError` (`code: model_provider_blocked`, lleva `rule`): un proveedor rechazó el
+  pedido por política. `ModelRouter.route` lo trata como final para cualquier fuente que lo
+  lance: no prueba el siguiente candidato (un fallback directo saltaría el firewall) ni suma al
+  circuit breaker, y en el camino `provider_override` se propaga sin envolver.
+
 - El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
   forma que `AgentRunRequest.connections` (objeto o `null`; otra cosa es un `error` y no corre), y
   las pasa a la corrida sin loguearlas, trazarlas ni devolverlas. El evento `done` suma `pendiente`
