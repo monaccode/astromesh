@@ -154,6 +154,7 @@ async def _run_and_stream(
                 "type": "error",
                 "error": "model_provider_blocked",
                 "message": str(e),
+                "hint": e.hint,
                 "rule": e.rule,
             },
             websocket,

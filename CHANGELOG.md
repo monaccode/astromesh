@@ -69,7 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/v1/agents/{name}/run` responde 403 a un `ProviderBlockedError` (un bloqueo de Shockfront); el
   resto de `ModelProviderError` sigue en 502. El payload de error suma `rule` (el código de
   Shockfront, o `null` si no es un bloqueo) y el WebSocket manda
-  `error: "model_provider_blocked"` y `rule`.
+  `error: "model_provider_blocked"`, `hint` y `rule` (los mismos campos que el REST).
 
 ### Fixed
 

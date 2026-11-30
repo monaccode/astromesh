@@ -203,7 +203,9 @@ def test_a_failing_run_sends_error_not_silence(client, mock_runtime):
 def test_a_blocked_run_sends_error_with_code_and_rule(client, mock_runtime, caplog):
     from astromesh.errors import ProviderBlockedError
 
-    mock_runtime.run = AsyncMock(side_effect=ProviderBlockedError("bloqueado", rule="pii.input"))
+    mock_runtime.run = AsyncMock(
+        side_effect=ProviderBlockedError("bloqueado", rule="pii.input", hint="mirá el log")
+    )
 
     with caplog.at_level(logging.INFO), client.websocket_connect("/v1/ws/agent/demo") as ws:
         ws.send_json({"query": "hola"})
@@ -213,6 +215,7 @@ def test_a_blocked_run_sends_error_with_code_and_rule(client, mock_runtime, capl
         "type": "error",
         "error": "model_provider_blocked",
         "message": "bloqueado",
+        "hint": "mirá el log",
         "rule": "pii.input",
     }
     assert not [r for r in caplog.records if r.exc_info]
