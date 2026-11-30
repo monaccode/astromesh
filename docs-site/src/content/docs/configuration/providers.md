@@ -181,11 +181,15 @@ spec:
     primary:
       source: shockfront
       model: support-model          # Catalog alias (required)
-    fallback:
+    fallback:                     # Direct (non-Shockfront): can bypass the firewall, see below
       provider: ollama
       model: "llama3.1:8b"
       endpoint: "http://ollama:11434"
 ```
+
+:::caution[A direct fallback bypasses the firewall]
+A direct fallback can bypass the firewall: if a managed primary has a non-Shockfront fallback (like `ollama` above), any non-block error on the primary sends the request to that fallback, unfiltered. Blocks never fall back, but timeouts, `managed.*` and 401 do. That layout is your choice; use only Shockfront candidates if every request must go through the firewall.
+:::
 
 **`providers.yaml` form:**
 
@@ -215,10 +219,7 @@ accepted. Both `X-Shockfront-Key` and `Authorization: Bearer` are sent; the edge
   plain provider error: it fails over like any other and answers `502`. `managed.*` errors are
   reported as `model_provider_http_error` with a hint per code (for example
   `managed.credential_rejected`: replace the provider key in the Shockfront console).
-- **A direct fallback can bypass the firewall.** If a managed primary has a non-Shockfront
-  fallback (like `ollama` above), any non-block error on the primary sends the request to that
-  fallback, unfiltered. Blocks never fall back, but timeouts, `managed.*` and 401 do. Use only
-  Shockfront candidates if every request must go through the firewall.
+
 - **Cost is 0.** Shockfront enforces the budget, so cost reports show Shockfront traffic at 0. Under
   `cost_optimized` a 0-cost candidate ties with Ollama and beats priced sources; set
   `routing.strategy` or the order of candidates where you want it.
