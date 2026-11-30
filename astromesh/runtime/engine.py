@@ -21,7 +21,7 @@ from astromesh.core.prompt_engine import PromptEngine
 from astromesh.core.schema import InvalidToolParameters, normalize_tool_parameters
 from astromesh.core.tokens import DEFAULT_CONTEXT_WINDOW, estimate_tokens, resolve_context_window
 from astromesh.core.tools import CLAVE_META_TOOL, ToolRegistry
-from astromesh.errors import AgentConfigError, AgentRunTimeout
+from astromesh.errors import AgentConfigError, AgentRunTimeout, ProviderBlockedError
 from astromesh.integrations import default_catalog
 from astromesh.integrations.api import manifiesto_de_api
 from astromesh.integrations.credentials import CredentialResolver
@@ -2603,6 +2603,27 @@ class Agent:
                     _PENDIENTES.cerrar(session_id)
             root_span.set_attribute("timeout", True)
             await _episodio("timeout")
+            tracing.finish_span(root_span, status=SpanStatus.ERROR)
+            raise
+        except ProviderBlockedError as e:
+            # Un bloqueo de política del proveedor (p.ej. el firewall de Shockfront) no es un
+            # crash: una línea INFO con la regla, sin traceback ni prompt. El episodio queda como
+            # "blocked" con la regla y sin la query, como un bloqueo de entrada de los guardrails
+            # (el bloqueo puede ser justamente por PII en el prompt).
+            logger.info(
+                "agent.run blocked by provider agent=%s session=%s rule=%s",
+                self.name,
+                session_id,
+                e.rule,
+            )
+            if desde_humano:
+                pendiente = _PENDIENTES.pendiente(session_id)
+                if pendiente is not None and not pendiente["ok"]:
+                    _PENDIENTES.cerrar(session_id)
+            root_span.set_attribute("provider.blocked", True)
+            if e.rule is not None:
+                root_span.set_attribute("provider.blocked_rule", e.rule)
+            await _episodio("blocked", regla=e.rule, con_query=False)
             tracing.finish_span(root_span, status=SpanStatus.ERROR)
             raise
         except Exception as e:

@@ -206,3 +206,34 @@ async def test_managed_error_does_fail_over(tmp_path, monkeypatch):
         assert "desde ollama" in str(result)
         assert edge_route.call_count == 1
         assert ollama_route.call_count == 1
+
+
+async def test_a_block_is_logged_at_info_without_traceback_or_prompt(tmp_path, monkeypatch, caplog):
+    from unittest.mock import AsyncMock
+
+    runtime = await _runtime(tmp_path, monkeypatch)
+    agent = runtime._agents["sf-agent"]
+    agent._memory.record_run = AsyncMock()
+    with respx.mock(assert_all_called=False) as router:
+        router.post(EDGE).mock(return_value=httpx.Response(403, json=_blocked_body("pii.input")))
+        with caplog.at_level(logging.DEBUG), pytest.raises(ProviderBlockedError):
+            await agent.run("mi dni es 12345678", session_id="s-block")
+
+    # (debug-level token-count noise with exc_info is unrelated to the run outcome)
+    assert not [r for r in caplog.records if r.exc_info and r.levelno >= logging.INFO]
+    assert not [r for r in caplog.records if "agent.run failed" in r.getMessage()]
+    blocked = [r for r in caplog.records if "agent.run blocked" in r.getMessage()]
+    assert len(blocked) == 1
+    assert blocked[0].levelno == logging.INFO
+    assert "sf-agent" in blocked[0].getMessage()
+    assert "s-block" in blocked[0].getMessage()
+    assert "pii.input" in blocked[0].getMessage()
+    engine_text = " ".join(
+        r.getMessage() for r in caplog.records if r.name.startswith("astromesh.runtime")
+    )
+    assert "12345678" not in engine_text
+
+    kwargs = agent._memory.record_run.await_args.kwargs
+    assert kwargs["resultado"] == "blocked"
+    assert kwargs["regla"] == "pii.input"
+    assert kwargs["query"] is None

@@ -70,6 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resto de `ModelProviderError` sigue en 502. El payload de error suma `rule` (el código de
   Shockfront, o `null` si no es un bloqueo) y el WebSocket manda
   `error: "model_provider_blocked"`, `hint` y `rule` (los mismos campos que el REST).
+- `Agent.run` registra un `ProviderBlockedError` en INFO (`agent.run blocked by provider`, con
+  agente, sesión y regla; sin traceback ni prompt) en vez de `agent.run failed` con traceback, y el
+  episodio queda como `blocked` con la regla y sin la query, no como `error`.
 
 ### Fixed
 
