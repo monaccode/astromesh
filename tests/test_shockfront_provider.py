@@ -214,7 +214,7 @@ async def test_mid_stream_cut_raises_provider_blocked():
 
 @respx.mock
 async def test_mid_stream_cut_with_empty_choices_is_still_a_block():
-    # F3: the check runs before choices[0] is read.
+    # The check runs before choices[0] is read.
     body = _sse(_content("hola"), _marker("shockfront-cut", choices=[]), "[DONE]")
     respx.post(URL).mock(return_value=httpx.Response(200, text=body))
     with pytest.raises(ProviderBlockedError) as exc:
@@ -225,7 +225,7 @@ async def test_mid_stream_cut_with_empty_choices_is_still_a_block():
 @pytest.mark.parametrize("choices", [None, []])
 @respx.mock
 async def test_mid_stream_upstream_error_is_a_plain_error(choices):
-    # F1: a provider failure mid-stream is not a block; the router may fail over.
+    # A provider failure mid-stream is not a block; the router may fail over.
     body = _sse(_content("hola"), _marker("shockfront-upstream-error", choices), "[DONE]")
     respx.post(URL).mock(return_value=httpx.Response(200, text=body))
     seen = []
