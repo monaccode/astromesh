@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Fuente `shockfront` (`ShockfrontProvider`): un alias del catálogo de Shockfront por
+  `/managed/v1` (default `https://gw.shockfront.ai/managed/v1`), con `X-Shockfront-Key` desde
+  `SHOCKFRONT_KEY` (o `api_key`/`api_key_env`), costo estimado 0 (el presupuesto lo aplica
+  Shockfront) y `model` obligatorio (sin alias no se construye; nunca cae a `gpt-4o`). No acepta
+  `headers`. Un bloqueo del firewall (403 `shockfront_blocked`, incluido `edge.policy_unavailable`:
+  falla cerrado) lanza `ProviderBlockedError` con la regla, también antes del stream; el corte a
+  mitad de stream (`shockfront-cut`) también, sin regla. Una falla del proveedor a mitad de stream
+  (`shockfront-upstream-error`) es un `ModelProviderError` común (`model_provider_stream_error`),
+  elegible para fail-over. Los códigos `managed.*` y `edge.unauthorized` traen un hint de qué
+  arreglar, sin la llave. `OpenAICompatProvider` suma tres puntos de extensión sin cambio de
+  comportamiento: `provider_label`, `_raise_for_status` y `_check_stream_chunk`.
 - `ProviderBlockedError` (`code: model_provider_blocked`, lleva `rule`): un proveedor rechazó el
   pedido por política. `ModelRouter.route` lo trata como final para cualquier fuente que lo
   lance: no prueba el siguiente candidato (un fallback directo saltaría el firewall) ni suma al
