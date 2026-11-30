@@ -12,7 +12,7 @@ from astromesh.providers.shockfront import ShockfrontProvider
 from astromesh.runtime.engine import AgentRuntime, build_candidate_provider
 from astromesh.runtime.provider_registry import resolve_block
 
-STAGING = "https://shockfront-edge-staging.shockfront.workers.dev/managed/v1/"
+CUSTOM_EDGE = "https://gw.example.test/managed/v1/"
 
 
 def test_build_candidate_provider_shockfront_defaults(monkeypatch):
@@ -25,19 +25,19 @@ def test_build_candidate_provider_shockfront_defaults(monkeypatch):
 
 
 def test_build_candidate_provider_shockfront_overrides(monkeypatch):
-    monkeypatch.setenv("SF_STAGING_KEY", "k")
+    monkeypatch.setenv("MY_SF_KEY", "k")
     p = build_candidate_provider(
         {
             "source": "shockfront",
             "model": "a",
-            "endpoint": STAGING,
-            "api_key_env": "SF_STAGING_KEY",
+            "endpoint": CUSTOM_EDGE,
+            "api_key_env": "MY_SF_KEY",
             "timeout": 30,
             "temperature": 0.2,
         }
     )
-    assert p.base_url == STAGING.rstrip("/")
-    assert p.api_key_env == "SF_STAGING_KEY"
+    assert p.base_url == CUSTOM_EDGE.rstrip("/")
+    assert p.api_key_env == "MY_SF_KEY"
     assert p.timeout == 30.0
     assert p.parameters == {"temperature": 0.2}
 
