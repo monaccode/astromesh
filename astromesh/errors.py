@@ -66,6 +66,24 @@ class ProviderBlockedError(ModelProviderError):
         super().__init__(message, hint=hint, code="model_provider_blocked", cause=cause)
 
 
+class ProviderOverrideNotAllowed(Exception):
+    """A per-request provider override (BYOK) was asked for an agent whose models are managed by
+    Shockfront. Refused: the override would send the request straight to another provider and
+    skip the firewall. The API answers 400 with ``code``."""
+
+    code = "provider_override_not_allowed"
+
+    def __init__(self, agent: str) -> None:
+        self.agent = agent
+        super().__init__(
+            "This agent's models are managed by Shockfront; a per-request provider override is "
+            "not allowed."
+        )
+
+    def payload(self) -> dict:
+        return {"error": self.code, "message": str(self)}
+
+
 def explain_no_eligible_providers(registered_provider_names: list[str]) -> ModelProviderError:
     """All registered providers were skipped (e.g. circuit open, capability filter)."""
     reg = ", ".join(registered_provider_names) if registered_provider_names else "(none)"

@@ -80,7 +80,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `/v1/agents/{name}/run` rechaza con `400 provider_override_not_allowed` los headers
   `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key` (BYOK) cuando el agente tiene un
   candidato `shockfront` en algún rol: el override saltaría el firewall. Un agente sin `shockfront`
-  los sigue aceptando. El WebSocket no arma override, así que no cambia.
+  los sigue aceptando. El WebSocket no arma override, así que no cambia. Si el runtime no puede
+  decir si el agente es administrado, el override se rechaza igual (falla cerrado).
+- `/v1/agents/{name}/run` descarta las claves con prefijo `_` del `context` del body (son del
+  runtime: `_provider_override` lleva una API key y saltea los routers), salvo `_nexus_run_token`,
+  que acuña Nexus. Y `Agent.run` lanza `ProviderOverrideNotAllowed` (400
+  `provider_override_not_allowed` en la ruta) si recibe un `_provider_override` siendo un agente
+  con candidato `shockfront`, venga de donde venga.
+- `/v1/workflows/runs/{run_id}/resume`, `/approve` y `/reject` responden `403` con `rule` ante un
+  `ProviderBlockedError`, como `/v1/workflows/{name}/run`.
 
 ### Fixed
 

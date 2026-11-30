@@ -312,3 +312,36 @@ async def test_uses_shockfront(tmp_path, monkeypatch):
 async def test_uses_shockfront_false_without_shockfront(tmp_path, monkeypatch):
     runtime = await _runtime_with(tmp_path, monkeypatch, {"primary": _OLLAMA})
     assert runtime.uses_shockfront("mix-agent") is False
+
+
+async def test_engine_refuses_provider_override_for_a_shockfront_agent(tmp_path, monkeypatch):
+    from astromesh.errors import ProviderOverrideNotAllowed
+
+    runtime = await _runtime_with(tmp_path, monkeypatch, {"primary": _OLLAMA, "fallback": _SF})
+    override = {"_provider_override": {"name": "openai", "key": "sk-x"}}
+    with respx.mock(assert_all_called=False) as router:
+        edge = router.post(EDGE).mock(return_value=httpx.Response(500))
+        with pytest.raises(ProviderOverrideNotAllowed) as exc:
+            await runtime.run("mix-agent", "hola", "s1", context=override)
+        assert edge.call_count == 0
+    assert exc.value.code == "provider_override_not_allowed"
+    assert "sk-x" not in str(exc.value)
+
+
+async def test_engine_keeps_provider_override_for_a_direct_agent(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from astromesh.providers.base import CompletionResponse
+
+    runtime = await _runtime_with(tmp_path, monkeypatch, {"primary": _OLLAMA})
+    fake = MagicMock()
+    fake.complete = AsyncMock(
+        return_value=CompletionResponse(
+            content="desde byok", model="m", provider="openai", usage={}, latency_ms=0, cost=0
+        )
+    )
+    monkeypatch.setattr("astromesh.providers.factory.create_provider", lambda *a, **k: fake)
+    override = {"_provider_override": {"name": "openai", "key": "sk-x"}}
+    result = await runtime.run("mix-agent", "hola", "s1", context=override)
+    assert "desde byok" in str(result)
+    assert fake.complete.await_count >= 1

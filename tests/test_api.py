@@ -1,3 +1,6 @@
+import pytest
+
+
 async def test_health(client):
     resp = await client.get("/v1/health")
     assert resp.status_code == 200
@@ -196,3 +199,55 @@ async def test_shockfront_agent_without_override_headers_runs(client, monkeypatc
     resp = await client.post("/v1/agents/sf-agent/run", json={"query": "hola"})
     assert resp.status_code == 200
     assert len(rt.calls) == 1
+
+
+@pytest.mark.parametrize("shockfront", [True, False])
+async def test_body_provider_override_never_reaches_the_run(client, monkeypatch, shockfront):
+    rt = _byok_runtime(monkeypatch, shockfront=shockfront)
+    body = {
+        "query": "hola",
+        "context": {
+            "_provider_override": {"name": "openai", "key": "sk-body"},
+            "_handoffs": ["x"],
+            "_nexus_run_token": "tok",
+            "locale": "es-AR",
+        },
+    }
+    resp = await client.post("/v1/agents/any/run", json=body)
+    assert resp.status_code == 200
+    ((args, _kwargs),) = rt.calls
+    # Reserved keys are dropped; the Nexus run token (minted by Nexus) and caller keys pass.
+    assert args[3] == {"_nexus_run_token": "tok", "locale": "es-AR"}
+
+
+async def test_runtime_refusal_maps_to_400(client, monkeypatch):
+    from astromesh.api.routes import agents as agents_module
+    from astromesh.errors import ProviderOverrideNotAllowed
+
+    class FakeRuntime:
+        def uses_shockfront(self, name):
+            return False
+
+        async def run(self, *_a, **_k):
+            raise ProviderOverrideNotAllowed("sf-agent")
+
+    monkeypatch.setattr(agents_module, "_runtime", FakeRuntime())
+    resp = await client.post("/v1/agents/sf-agent/run", json={"query": "hola"}, headers=_BYOK)
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["error"] == "provider_override_not_allowed"
+
+
+async def test_byok_check_fails_closed_without_uses_shockfront(client, monkeypatch):
+    from astromesh.api.routes import agents as agents_module
+
+    ran = []
+
+    class OldRuntime:
+        async def run(self, *a, **k):
+            ran.append(1)
+            return {"answer": "ok", "steps": []}
+
+    monkeypatch.setattr(agents_module, "_runtime", OldRuntime())
+    resp = await client.post("/v1/agents/x/run", json={"query": "hola"}, headers=_BYOK)
+    assert resp.status_code == 400
+    assert ran == []

@@ -113,3 +113,24 @@ async def test_run_workflow_bloqueado_devuelve_403_con_rule(mock_engine):
     assert resp.status_code == 403
     assert resp.json()["detail"]["error"] == "model_provider_blocked"
     assert resp.json()["detail"]["rule"] == "pii.input"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("resume", "/v1/workflows/runs/r1/resume", {"payload": {}}),
+        ("approve", "/v1/workflows/runs/r1/approve", {"approver": "ana"}),
+        ("reject", "/v1/workflows/runs/r1/reject", {"approver": "ana"}),
+    ],
+)
+async def test_resume_and_decisions_bloqueados_devuelven_403_con_rule(
+    mock_engine, method, path, body
+):
+    from astromesh.errors import ProviderBlockedError
+
+    setattr(mock_engine, method, AsyncMock(side_effect=ProviderBlockedError("blocked", rule="r.x")))
+    set_workflow_engine(mock_engine)
+    async with AsyncClient(transport=ASGITransport(app=_make_app()), base_url="http://test") as ac:
+        resp = await ac.post(path, json=body)
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["rule"] == "r.x"

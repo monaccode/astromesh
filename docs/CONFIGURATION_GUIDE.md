@@ -571,7 +571,7 @@ accepted. Both `X-Shockfront-Key` and `Authorization: Bearer` are sent; the edge
   candidate and does not count toward the circuit breaker. This includes a cut stream and
   `edge.policy_unavailable` (fail closed). `/v1/agents/{name}/run` answers `403` with
   `{"error": "model_provider_blocked", "message", "hint", "rule"}`; the WebSocket sends an
-  `error` event with `error` and `rule`. `rule` is a Shockfront rule id or an `edge.*` code
+  `error` event with `error`, `message`, `hint` and `rule`. `rule` is a Shockfront rule id or an `edge.*` code
   (`edge.price_unknown`, `edge.redaction_failed`, `edge.unparseable_tool_call`,
   `edge.unevaluated_output`, `edge.policy_unavailable`). `rule` is present on every model error
   payload and is `null` unless the error is a block.
@@ -582,7 +582,9 @@ accepted. Both `X-Shockfront-Key` and `Authorization: Bearer` are sent; the edge
 
 - **No per-request provider override.** For an agent with a Shockfront candidate in any role,
   `/v1/agents/{name}/run` refuses the `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key`
-  headers with `400 provider_override_not_allowed`: the override would skip the firewall.
+  headers with `400 provider_override_not_allowed`: the override would skip the firewall. Reserved
+  `_`-prefixed keys in the request's `context` are dropped, so the body cannot set an override
+  either.
 - **Cost is 0.** Shockfront enforces the budget, so cost reports show Shockfront traffic at 0. Under
   `cost_optimized` a 0-cost candidate ties with Ollama and beats priced sources; set
   `routing.strategy` or the order of candidates where you want it.

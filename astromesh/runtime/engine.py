@@ -21,7 +21,12 @@ from astromesh.core.prompt_engine import PromptEngine
 from astromesh.core.schema import InvalidToolParameters, normalize_tool_parameters
 from astromesh.core.tokens import DEFAULT_CONTEXT_WINDOW, estimate_tokens, resolve_context_window
 from astromesh.core.tools import CLAVE_META_TOOL, ToolRegistry
-from astromesh.errors import AgentConfigError, AgentRunTimeout, ProviderBlockedError
+from astromesh.errors import (
+    AgentConfigError,
+    AgentRunTimeout,
+    ProviderBlockedError,
+    ProviderOverrideNotAllowed,
+)
 from astromesh.integrations import default_catalog
 from astromesh.integrations.api import manifiesto_de_api
 from astromesh.integrations.credentials import CredentialResolver
@@ -1973,6 +1978,14 @@ class Agent:
         un sub-agente (`ToolRegistry.execute`, rama AGENT); None en el raíz, que
         crea el suyo. Ver `astromesh/runtime/uso_subagentes.py`."""
         from astromesh.observability.tracing import SpanStatus, TracingContext
+
+        # Defensa en profundidad: la ruta ya rechaza el BYOK de un agente administrado, pero
+        # nada por debajo de ella puede rutear alrededor de Shockfront, venga de donde venga el
+        # override.
+        if (context or {}).get("_provider_override") and routers_use_shockfront(
+            self._routers or {}
+        ):
+            raise ProviderOverrideNotAllowed(self.name)
 
         mem_session = session_id if memoria_session is None else memoria_session
 

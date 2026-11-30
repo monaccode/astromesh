@@ -74,6 +74,8 @@ async def resume_run(run_id: str, request: ResumeRequest):
         raise HTTPException(status_code=503, detail="Workflow engine not initialized")
     try:
         result = await _engine.resume(run_id, request.payload)
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ValueError as e:
         msg = str(e)
         if "not found" in msg:
@@ -119,6 +121,8 @@ async def _decide_endpoint(run_id: str, request: DecisionRequest, approved: bool
     fn = _engine.approve if approved else _engine.reject
     try:
         result = await fn(run_id, request.approver, request.comment, decided_at)
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ValueError as e:
         msg = str(e)
         if "not found" in msg:
