@@ -740,14 +740,15 @@
       "properties": {
         "source": {
           "type": "string",
-          "description": "Adapter that serves this model. Preferred over the legacy 'provider' key. Omitted, it is inferred: 'litellm' for prefixed models (containing '/'), 'openai_compat' otherwise.",
+          "description": "Adapter that serves this model. Preferred over the legacy 'provider' key. Omitted, it is inferred: 'litellm' for prefixed models (containing '/'), 'openai_compat' otherwise. 'shockfront' names a Shockfront catalog alias in `model`.",
           "enum": [
             "ollama",
             "openai",
             "openai_compat",
             "azure_openai",
             "litellm",
-            "centinela"
+            "centinela",
+            "shockfront"
           ]
         },
         "provider": {
@@ -759,7 +760,8 @@
             "openai_compat",
             "azure_openai",
             "litellm",
-            "centinela"
+            "centinela",
+            "shockfront"
           ]
         },
         "providerRef": {

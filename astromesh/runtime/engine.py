@@ -368,6 +368,8 @@ _CONSUMED_KEYS: dict[str, frozenset[str]] = {
         "invalid_policy",
         "max_retries",
     },
+    # No `headers`: Shockfront authenticates with the key alone (ShockfrontProvider refuses them).
+    "shockfront": _SELECTOR_KEYS | _PARAMETER_KEYS | {"endpoint", "api_key", "api_key_env"},
 }
 _CONSUMED_KEYS["openai"] = _CONSUMED_KEYS["openai_compat"]
 _CONSUMED_KEYS["azure_openai"] = _CONSUMED_KEYS["openai_compat"]
@@ -440,7 +442,8 @@ def build_candidate_provider(block: dict):
     neither is set, infers `litellm` for prefixed models (contain '/') and
     `openai_compat` otherwise. Returns None for unknown sources, and also for
     `litellm` when the optional `litellm` dependency is not installed (probed
-    eagerly here so registration fails loudly instead of only at `complete()`).
+    eagerly here so registration fails loudly instead of only at `complete()`), and for a
+    `shockfront` block without `model` (the catalog alias has no default).
     """
     from astromesh.providers.ollama_provider import OllamaProvider
     from astromesh.providers.openai_compat import OpenAICompatProvider
@@ -508,6 +511,32 @@ def build_candidate_provider(block: dict):
                 "contract": block.get("contract") or {},
                 "invalid_policy": block.get("invalid_policy", "mark"),
                 "max_retries": int(block.get("max_retries", 1)),
+            }
+        )
+    if source == "shockfront":
+        from astromesh.providers.shockfront import (
+            DEFAULT_ENDPOINT,
+            DEFAULT_KEY_ENV,
+            ShockfrontProvider,
+        )
+
+        if not isinstance(model, str) or not model.strip():
+            # The alias names a catalog entry; there is no sensible default to fall back to.
+            logger.warning(
+                "shockfront model block (providerRef=%r, endpoint=%r) has no 'model' "
+                "(the catalog alias); skipping this candidate",
+                block.get("providerRef"),
+                block.get("endpoint"),
+            )
+            return None
+        return ShockfrontProvider(
+            config={
+                "base_url": (block.get("endpoint") or DEFAULT_ENDPOINT).rstrip("/"),
+                "model": model,
+                "api_key": block.get("api_key"),
+                "api_key_env": block.get("api_key_env") or DEFAULT_KEY_ENV,
+                "parameters": _model_parameters(block),
+                "timeout": float(block.get("timeout", 120)),
             }
         )
     return None
