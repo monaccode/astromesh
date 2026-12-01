@@ -1,6 +1,6 @@
 ---
 title: "Astromesh Leia changelog"
-description: "Every release of astromesh-leia. Latest: v0.12.2, 2026-11-23."
+description: "Every release of astromesh-leia. Latest: v0.13.0, 2026-12-01."
 editUrl: false
 sidebar:
   label: "Astromesh Leia"
@@ -16,6 +16,31 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.13.0] - 2026-12-01
+
+### Added
+
+- **`source: shockfront`** (core 0.76.0): `schemas/astromesh-v1-agent.md` documenta la fuente con
+  sus claves reales (`model` = alias del catálogo, obligatorio; `endpoint` con default
+  `https://gw.shockfront.ai/managed/v1`, que todavía no está vivo, así que Leia lo pone siempre
+  explícito; `SHOCKFRONT_KEY`; sin `headers`), que un bloqueo es final (`403` con `rule`, sin
+  fallback ni retry, tampoco en workflows y cadenas), que un fallback directo saltea el firewall,
+  el warning de router mixto, el rechazo del override BYOK y el costo 0. En Nexus la llave sólo
+  resuelve contra los secretos del operador, así que un agente Shockfront por tenant va a un nodo.
+  `leia-architect`, `leia-doctor`, `nexus-api.md`.
+- **Orrery 0.1.0** en `ecosystem.md`: qué es, que arranca su propio core 0.76.0 y que no es un
+  destino de deploy; filas nuevas en la tabla de pedidos.
+- `confirm` en tools `mcp`, memoria `backend: sqlite` (`connection.path`), loopback opcional
+  para MCP local (`ASTROMESH_MCP_ALLOW_LOOPBACK=1`, nunca en nodos compartidos), `connections` y
+  `done.pendiente` en el WebSocket, `tool_result.ok: false` ante `success: false`.
+
+### Changed
+
+- Sincronizado a core 0.76.0 y Nexus 0.31.4 (pool en core 0.76.0; el runtime descarta las claves
+  `_` del `context` del cliente salvo `_nexus_run_token`). Tabla de compatibilidad: 0.13.x con
+  core 0.29 – 0.76.x. `leia-doctor` suma causas: bloqueo de Shockfront, override rechazado, tool
+  calls de Ollama antes de 0.76.0.
 
 ## [0.12.2] - 2026-11-23
 
