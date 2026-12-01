@@ -6,6 +6,43 @@ hacer para cerrarla.
 
 ---
 
+## La llave BYOK de un agente chain queda guardada en el estado del workflow — ABIERTA desde el 2026-11-30
+
+**Qué pasa:** cuando `/v1/agents/{name}/run` recibe los headers `X-Astromesh-Provider-Name` /
+`X-Astromesh-Provider-Key` y el agente es una cadena, `run_agent` agrega
+`context["_provider_override"]` (con la llave del cliente adentro) y ese `context` viaja en
+`trigger["context"]` (`astromesh/api/routes/agents.py`). `WorkflowEngine.run` lo guarda en
+`run.context` (`astromesh/workflow/__init__.py`), así que la llave queda persistida en el store del
+workflow (incluido `store_pg`) y `GET /v1/workflows/runs/{run_id}` la devuelve. Además el override
+no sirve de nada en ese camino: el ejecutor nunca le pasa el `context` a `runtime.run`.
+
+**Por qué se postergó:** lo encontró la revisión final de `source: shockfront` (PR #70) y existía
+antes en `develop`; quedó fuera del alcance de esa feature.
+
+**Qué hacer:** no poner `_provider_override` en el `context` del trigger (o rechazar BYOK para
+cadenas con 400), y agregar un test que verifique que la llave no aparece en el run guardado ni en
+la respuesta de `GET /v1/workflows/runs/{run_id}`.
+
+---
+
+## `source: shockfront` está en `develop` pero no en una release — ABIERTA desde el 2026-11-30
+
+**Qué pasa:** el PR #70 (`945b4ef`) agregó los modelos administrados por Shockfront y el CI de
+`develop` está verde, pero no salió en ninguna versión del core (la 0.76.0 sigue pendiente desde
+Orrery y ahora lo incluiría). El endpoint por defecto, `https://gw.shockfront.ai/managed/v1`,
+todavía no existe: hasta que esté el dominio, los agentes tienen que poner `endpoint` a mano.
+Tampoco se probó contra un edge real: falta el chequeo en staging con un proveedor de verdad.
+
+**Por qué se postergó:** depende de Shockfront (clave del edge, deploy a staging, dominio), no de
+este repo.
+
+**Qué hacer:** antes de sacar la release que lo incluya, correr el chequeo contra staging (respuesta
+normal, fallback, bloqueo con 403 y `rule`, stream y no stream) y confirmar el endpoint por defecto.
+Forge no ofrece `shockfront` en su lista de fuentes (`astromesh-forge/src/utils/model.ts`); si
+Forge vuelve a moverse, agregarlo.
+
+---
+
 ## `astromesh-glyph` no se publica todavía — ABIERTA desde el 2026-08-04
 
 **Qué pasa:** el paquete está listo y tageado (`glyph-v0.1.0`), pero el workflow
