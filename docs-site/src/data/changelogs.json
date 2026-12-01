@@ -1,5 +1,5 @@
 {
-  "synced": "2026-11-27",
+  "synced": "2026-12-01",
   "packages": [
     {
       "id": "core",
@@ -8,10 +8,14 @@
       "repo": "https://github.com/monaccode/astromesh",
       "visibility": "public",
       "latest": {
-        "version": "0.75.1",
-        "date": "2026-11-23"
+        "version": "0.76.0",
+        "date": "2026-12-01"
       },
       "releases": [
+        {
+          "version": "0.76.0",
+          "date": "2026-12-01"
+        },
         {
           "version": "0.75.1",
           "date": "2026-11-23"
@@ -694,10 +698,14 @@
       "repo": "https://github.com/monaccode/astromesh-leia",
       "visibility": "public",
       "latest": {
-        "version": "0.12.2",
-        "date": "2026-11-23"
+        "version": "0.13.0",
+        "date": "2026-12-01"
       },
       "releases": [
+        {
+          "version": "0.13.0",
+          "date": "2026-12-01"
+        },
         {
           "version": "0.12.2",
           "date": "2026-11-23"
@@ -805,10 +813,14 @@
       "repo": "https://github.com/monaccode/astromesh-orrery",
       "visibility": "public",
       "latest": {
-        "version": "0.0.1",
-        "date": "2026-11-27"
+        "version": "0.1.0",
+        "date": "2026-11-29"
       },
       "releases": [
+        {
+          "version": "0.1.0",
+          "date": "2026-11-29"
+        },
         {
           "version": "0.0.1",
           "date": "2026-11-27"
@@ -907,10 +919,14 @@
       "repo": "https://github.com/monaccode/astromesh-nexus",
       "visibility": "private",
       "latest": {
-        "version": "0.31.3",
-        "date": "2026-11-23"
+        "version": "0.31.4",
+        "date": "2026-12-01"
       },
       "releases": [
+        {
+          "version": "0.31.4",
+          "date": "2026-12-01"
+        },
         {
           "version": "0.31.3",
           "date": "2026-11-23"
