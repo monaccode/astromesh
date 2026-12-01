@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Fuente `shockfront` (`ShockfrontProvider`; `source: shockfront` en el YAML del agente y
+  `type: shockfront` en `providerRef`, donde `models: [<alias>]` es obligatorio en la práctica):
+  un alias del catálogo de Shockfront por
+  `/managed/v1` (default `https://gw.shockfront.ai/managed/v1`), con `X-Shockfront-Key` desde
+  `SHOCKFRONT_KEY` (o `api_key`/`api_key_env`), costo estimado 0 (el presupuesto lo aplica
+  Shockfront) y `model` obligatorio (sin alias no se construye; nunca cae a `gpt-4o`). No acepta
+  `headers`. Un bloqueo del firewall (403 `shockfront_blocked`, incluido `edge.policy_unavailable`:
+  falla cerrado) lanza `ProviderBlockedError` con la regla, también antes del stream; el corte a
+  mitad de stream (`shockfront-cut`) también, sin regla. Una falla del proveedor a mitad de stream
+  (`shockfront-upstream-error`) es un `ModelProviderError` común (`model_provider_stream_error`),
+  elegible para fail-over. Los códigos `managed.*` y `edge.unauthorized` traen un hint de qué
+  arreglar, sin la llave. `OpenAICompatProvider` suma tres puntos de extensión sin cambio de
+  comportamiento: `provider_label`, `_raise_for_status` y `_check_stream_chunk`. Un bloqueo no cae al fallback directo.
+- `ProviderBlockedError` (`code: model_provider_blocked`, lleva `rule`): un proveedor rechazó el
+  pedido por política. `ModelRouter.route` lo trata como final para cualquier fuente que lo
+  lance: no prueba el siguiente candidato (un fallback directo saltaría el firewall) ni suma al
+  circuit breaker, y en el camino `provider_override` se propaga sin envolver.
+- Un 403 de la fuente `shockfront` cuyo cuerpo no se puede leer ni parsear pero que trae el header
+  `x-shockfront-request-id` del edge falla cerrado: `ProviderBlockedError` sin regla, con el
+  request id en el hint. Sin ese header sigue siendo un error HTTP común.
+- Un `ProviderBlockedError` en un paso de workflow o en un eslabón de `spec.chain` sube igual que
+  `AgentRunTimeout`: no se reintenta (`retry`), no va a `on_error` (tampoco `continue`, ni en una
+  rama `parallel`) y la corrida termina. `/v1/agents/{name}/run` por el camino de la cadena y
+  `/v1/workflows/{name}/run` responden `403` con `rule`, como la corrida directa.
+
 - El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
   forma que `AgentRunRequest.connections` (objeto o `null`; otra cosa es un `error` y no corre), y
   las pasa a la corrida sin loguearlas, trazarlas ni devolverlas. El evento `done` suma `pendiente`
@@ -38,6 +63,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ttl` (avisa si se declara). Es lo que necesita un runtime local sin Redis (Orrery) para que el
   "si" de la compuerta de confirmación llegue con el turno anterior: sin historial el modelo no
   tiene qué repetir y nada corre. El schema acepta `connection.path`.
+
+### Changed
+
+- `/v1/agents/{name}/run` responde 403 a un `ProviderBlockedError` (un bloqueo de Shockfront); el
+  resto de `ModelProviderError` sigue en 502. El payload de error suma `rule` (el código de
+  Shockfront, o `null` si no es un bloqueo) y el WebSocket manda
+  `error: "model_provider_blocked"`, `hint` y `rule` (los mismos campos que el REST).
+- `Agent.run` registra un `ProviderBlockedError` en INFO (`agent.run blocked by provider`, con
+  agente, sesión y regla; sin traceback ni prompt) en vez de `agent.run failed` con traceback, y el
+  episodio queda como `blocked` con la regla y sin la query, no como `error`.
+- Al construir un agente, un router que mezcla candidatos `shockfront` y directos bajo
+  `latency_optimized` o `round_robin` loguea un WARNING con agente, rol y estrategia (sin llaves):
+  con esas estrategias un prompt bloqueado se puede reenviar y lo contesta el candidato directo. El
+  agente carga igual; la documentación recomienda una estrategia que respete el orden.
+- `/v1/agents/{name}/run` rechaza con `400 provider_override_not_allowed` los headers
+  `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key` (BYOK) cuando el agente tiene un
+  candidato `shockfront` en algún rol: el override saltaría el firewall. Un agente sin `shockfront`
+  los sigue aceptando. El WebSocket no arma override, así que no cambia. Si el runtime no puede
+  decir si el agente es administrado, el override se rechaza igual (falla cerrado).
+- `/v1/agents/{name}/run` descarta las claves con prefijo `_` del `context` del body (son del
+  runtime: `_provider_override` lleva una API key y saltea los routers), salvo `_nexus_run_token`,
+  que acuña Nexus. Y `Agent.run` lanza `ProviderOverrideNotAllowed` (400
+  `provider_override_not_allowed` en la ruta) si recibe un `_provider_override` siendo un agente
+  con candidato `shockfront`, venga de donde venga.
+- `/v1/workflows/runs/{run_id}/resume`, `/approve` y `/reject` responden `403` con `rule` ante un
+  `ProviderBlockedError`, como `/v1/workflows/{name}/run`.
 
 ### Fixed
 

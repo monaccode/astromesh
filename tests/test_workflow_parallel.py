@@ -176,3 +176,22 @@ async def test_timeout_de_una_rama_paralela_sube():
     ]
     with pytest.raises(AgentRunTimeout):
         await _correr(_RT(), steps)
+
+
+async def test_bloqueo_de_una_rama_paralela_sube():
+    from astromesh.errors import ProviderBlockedError
+
+    class _RT:
+        async def run(self, agent_name, *a, **k):
+            if agent_name == "b":
+                raise ProviderBlockedError("blocked", rule="pii.input")
+            return {"answer": "ok", "steps": []}
+
+    steps = [
+        _paralelo(
+            StepSpec(name="x", agent="a", input_template="q", on_error="continue"),
+            StepSpec(name="y", agent="b", input_template="q", on_error="continue"),
+        )
+    ]
+    with pytest.raises(ProviderBlockedError):
+        await _correr(_RT(), steps)

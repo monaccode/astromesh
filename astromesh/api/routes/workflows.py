@@ -7,7 +7,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from astromesh.errors import AgentRunTimeout
+from astromesh.errors import (
+    AgentRunTimeout,
+    ProviderBlockedError,
+    model_provider_error_payload,
+)
 from astromesh.workflow.loader import WorkflowLoader
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
@@ -70,6 +74,8 @@ async def resume_run(run_id: str, request: ResumeRequest):
         raise HTTPException(status_code=503, detail="Workflow engine not initialized")
     try:
         result = await _engine.resume(run_id, request.payload)
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ValueError as e:
         msg = str(e)
         if "not found" in msg:
@@ -115,6 +121,8 @@ async def _decide_endpoint(run_id: str, request: DecisionRequest, approved: bool
     fn = _engine.approve if approved else _engine.reject
     try:
         result = await fn(run_id, request.approver, request.comment, decided_at)
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ValueError as e:
         msg = str(e)
         if "not found" in msg:
@@ -188,6 +196,8 @@ async def run_workflow(name: str, request: WorkflowRunRequest):
             status_code=504,
             detail={"error": "timeout", "agent": e.agent, "timeout_seconds": e.timeout_seconds},
         ) from e
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except Exception as e:

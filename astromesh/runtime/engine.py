@@ -21,7 +21,12 @@ from astromesh.core.prompt_engine import PromptEngine
 from astromesh.core.schema import InvalidToolParameters, normalize_tool_parameters
 from astromesh.core.tokens import DEFAULT_CONTEXT_WINDOW, estimate_tokens, resolve_context_window
 from astromesh.core.tools import CLAVE_META_TOOL, ToolRegistry
-from astromesh.errors import AgentConfigError, AgentRunTimeout
+from astromesh.errors import (
+    AgentConfigError,
+    AgentRunTimeout,
+    ProviderBlockedError,
+    ProviderOverrideNotAllowed,
+)
 from astromesh.integrations import default_catalog
 from astromesh.integrations.api import manifiesto_de_api
 from astromesh.integrations.credentials import CredentialResolver
@@ -368,6 +373,8 @@ _CONSUMED_KEYS: dict[str, frozenset[str]] = {
         "invalid_policy",
         "max_retries",
     },
+    # No `headers`: Shockfront authenticates with the key alone (ShockfrontProvider refuses them).
+    "shockfront": _SELECTOR_KEYS | _PARAMETER_KEYS | {"endpoint", "api_key", "api_key_env"},
 }
 _CONSUMED_KEYS["openai"] = _CONSUMED_KEYS["openai_compat"]
 _CONSUMED_KEYS["azure_openai"] = _CONSUMED_KEYS["openai_compat"]
@@ -433,6 +440,45 @@ def _warn_unconsumed_keys(block: dict, source: str) -> None:
         )
 
 
+# Strategies that can put a later candidate ahead of the first one on a given request. With a
+# shockfront candidate next to a direct one, a prompt the firewall blocked can be resubmitted and
+# land on the direct candidate, unfiltered.
+_REORDERING_STRATEGIES = frozenset({"latency_optimized", "round_robin"})
+
+
+def _is_shockfront(provider) -> bool:
+    from astromesh.providers.shockfront import ShockfrontProvider
+
+    return isinstance(provider, ShockfrontProvider)
+
+
+def routers_use_shockfront(routers: dict) -> bool:
+    """True if any role router has a shockfront candidate."""
+    return any(
+        _is_shockfront(p) for r in routers.values() for p in getattr(r, "_providers", {}).values()
+    )
+
+
+def warn_mixed_shockfront_routers(agent_name: str, routers: dict) -> None:
+    """Warn when a router mixes shockfront and direct candidates under a reordering strategy."""
+    for role, router in routers.items():
+        providers = list(getattr(router, "_providers", {}).values())
+        strategy = str(getattr(router, "_strategy", ""))
+        if strategy not in _REORDERING_STRATEGIES:
+            continue
+        managed = [p for p in providers if _is_shockfront(p)]
+        if managed and len(managed) < len(providers):
+            logger.warning(
+                "agent %r role %r mixes shockfront and non-shockfront candidates under "
+                "strategy %r: a request the firewall blocked can be sent again and be answered "
+                "by the direct candidate. Use an order-preserving strategy (e.g. cost_optimized "
+                "with the shockfront candidate first) or only shockfront candidates.",
+                agent_name,
+                role,
+                strategy,
+            )
+
+
 def build_candidate_provider(block: dict):
     """Build a provider instance from a candidate/legacy block.
 
@@ -440,7 +486,8 @@ def build_candidate_provider(block: dict):
     neither is set, infers `litellm` for prefixed models (contain '/') and
     `openai_compat` otherwise. Returns None for unknown sources, and also for
     `litellm` when the optional `litellm` dependency is not installed (probed
-    eagerly here so registration fails loudly instead of only at `complete()`).
+    eagerly here so registration fails loudly instead of only at `complete()`), and for a
+    `shockfront` block without `model` (the catalog alias has no default).
     """
     from astromesh.providers.ollama_provider import OllamaProvider
     from astromesh.providers.openai_compat import OpenAICompatProvider
@@ -508,6 +555,32 @@ def build_candidate_provider(block: dict):
                 "contract": block.get("contract") or {},
                 "invalid_policy": block.get("invalid_policy", "mark"),
                 "max_retries": int(block.get("max_retries", 1)),
+            }
+        )
+    if source == "shockfront":
+        from astromesh.providers.shockfront import (
+            DEFAULT_ENDPOINT,
+            DEFAULT_KEY_ENV,
+            ShockfrontProvider,
+        )
+
+        if not isinstance(model, str) or not model.strip():
+            # The alias names a catalog entry; there is no sensible default to fall back to.
+            logger.warning(
+                "shockfront model block (providerRef=%r, endpoint=%r) has no 'model' "
+                "(the catalog alias); skipping this candidate",
+                block.get("providerRef"),
+                block.get("endpoint"),
+            )
+            return None
+        return ShockfrontProvider(
+            config={
+                "base_url": (block.get("endpoint") or DEFAULT_ENDPOINT).rstrip("/"),
+                "model": model,
+                "api_key": block.get("api_key"),
+                "api_key_env": block.get("api_key_env") or DEFAULT_KEY_ENV,
+                "parameters": _model_parameters(block),
+                "timeout": float(block.get("timeout", 120)),
             }
         )
     return None
@@ -724,6 +797,11 @@ class AgentRuntime:
 
     def has_chain(self, agent_name: str) -> bool:
         return chain_workflow_name(agent_name) in self._compiled_chains
+
+    def uses_shockfront(self, agent_name: str) -> bool:
+        """True if the built agent has a shockfront candidate in any of its role routers."""
+        agent = self._agents.get(agent_name)
+        return agent is not None and routers_use_shockfront(getattr(agent, "_routers", {}) or {})
 
     @property
     def agent_configs(self) -> dict:
@@ -975,6 +1053,7 @@ class AgentRuntime:
             )
         model_spec = spec.get("model", {})
         routers = self._build_role_routers(model_spec)
+        warn_mixed_shockfront_routers(metadata["name"], routers)
         memory_spec = spec.get("memory", {})
         # El backend conversacional se CONSTRUYE acá o no existe: sin esta
         # línea `MemoryManager._conversation` queda en None, y entonces
@@ -1900,6 +1979,14 @@ class Agent:
         crea el suyo. Ver `astromesh/runtime/uso_subagentes.py`."""
         from astromesh.observability.tracing import SpanStatus, TracingContext
 
+        # Defensa en profundidad: la ruta ya rechaza el BYOK de un agente administrado, pero
+        # nada por debajo de ella puede rutear alrededor de Shockfront, venga de donde venga el
+        # override.
+        if (context or {}).get("_provider_override") and routers_use_shockfront(
+            self._routers or {}
+        ):
+            raise ProviderOverrideNotAllowed(self.name)
+
         mem_session = session_id if memoria_session is None else memoria_session
 
         tracing = TracingContext(agent_name=self.name, session_id=session_id)
@@ -2574,6 +2661,27 @@ class Agent:
                     _PENDIENTES.cerrar(session_id)
             root_span.set_attribute("timeout", True)
             await _episodio("timeout")
+            tracing.finish_span(root_span, status=SpanStatus.ERROR)
+            raise
+        except ProviderBlockedError as e:
+            # Un bloqueo de política del proveedor (p.ej. el firewall de Shockfront) no es un
+            # crash: una línea INFO con la regla, sin traceback ni prompt. El episodio queda como
+            # "blocked" con la regla y sin la query, como un bloqueo de entrada de los guardrails
+            # (el bloqueo puede ser justamente por PII en el prompt).
+            logger.info(
+                "agent.run blocked by provider agent=%s session=%s rule=%s",
+                self.name,
+                session_id,
+                e.rule,
+            )
+            if desde_humano:
+                pendiente = _PENDIENTES.pendiente(session_id)
+                if pendiente is not None and not pendiente["ok"]:
+                    _PENDIENTES.cerrar(session_id)
+            root_span.set_attribute("provider.blocked", True)
+            if e.rule is not None:
+                root_span.set_attribute("provider.blocked_rule", e.rule)
+            await _episodio("blocked", regla=e.rule, con_query=False)
             tracing.finish_span(root_span, status=SpanStatus.ERROR)
             raise
         except Exception as e:
