@@ -1,6 +1,6 @@
 ---
 title: "Core Runtime changelog"
-description: "Every release of astromesh. Latest: v0.75.1, 2026-11-23."
+description: "Every release of astromesh. Latest: v0.76.0, 2026-12-01."
 editUrl: false
 sidebar:
   label: "Core Runtime"
@@ -16,6 +16,107 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.76.0] - 2026-12-01
+
+### Added
+
+- Fuente `shockfront` (`ShockfrontProvider`; `source: shockfront` en el YAML del agente y
+  `type: shockfront` en `providerRef`, donde `models: [<alias>]` es obligatorio en la práctica):
+  un alias del catálogo de Shockfront por
+  `/managed/v1` (default `https://gw.shockfront.ai/managed/v1`), con `X-Shockfront-Key` desde
+  `SHOCKFRONT_KEY` (o `api_key`/`api_key_env`), costo estimado 0 (el presupuesto lo aplica
+  Shockfront) y `model` obligatorio (sin alias no se construye; nunca cae a `gpt-4o`). No acepta
+  `headers`. Un bloqueo del firewall (403 `shockfront_blocked`, incluido `edge.policy_unavailable`:
+  falla cerrado) lanza `ProviderBlockedError` con la regla, también antes del stream; el corte a
+  mitad de stream (`shockfront-cut`) también, sin regla. Una falla del proveedor a mitad de stream
+  (`shockfront-upstream-error`) es un `ModelProviderError` común (`model_provider_stream_error`),
+  elegible para fail-over. Los códigos `managed.*` y `edge.unauthorized` traen un hint de qué
+  arreglar, sin la llave. `OpenAICompatProvider` suma tres puntos de extensión sin cambio de
+  comportamiento: `provider_label`, `_raise_for_status` y `_check_stream_chunk`. Un bloqueo no cae al fallback directo.
+- `ProviderBlockedError` (`code: model_provider_blocked`, lleva `rule`): un proveedor rechazó el
+  pedido por política. `ModelRouter.route` lo trata como final para cualquier fuente que lo
+  lance: no prueba el siguiente candidato (un fallback directo saltaría el firewall) ni suma al
+  circuit breaker, y en el camino `provider_override` se propaga sin envolver.
+- Un 403 de la fuente `shockfront` cuyo cuerpo no se puede leer ni parsear pero que trae el header
+  `x-shockfront-request-id` del edge falla cerrado: `ProviderBlockedError` sin regla, con el
+  request id en el hint. Sin ese header sigue siendo un error HTTP común.
+- Un `ProviderBlockedError` en un paso de workflow o en un eslabón de `spec.chain` sube igual que
+  `AgentRunTimeout`: no se reintenta (`retry`), no va a `on_error` (tampoco `continue`, ni en una
+  rama `parallel`) y la corrida termina. `/v1/agents/{name}/run` por el camino de la cadena y
+  `/v1/workflows/{name}/run` responden `403` con `rule`, como la corrida directa.
+
+- El WebSocket del agente (`/v1/ws/agent/{name}`) acepta `connections` por mensaje, con la misma
+  forma que `AgentRunRequest.connections` (objeto o `null`; otra cosa es un `error` y no corre), y
+  las pasa a la corrida sin loguearlas, trazarlas ni devolverlas. El evento `done` suma `pendiente`
+  (`{"tool", "argumentos"}` o `null`): la llamada gateada que la sesión deja esperando un "si" tras
+  este turno.
+- `confirm` vale en las tools `type: mcp`: lista nombres de `tools[]` (tal como los declara la
+  ficha) que piden un "si" humano antes de cada llamada, con la misma compuerta que las
+  integraciones (un pendiente por sesión; el turno `origen: humano` que confirma habilita la
+  llamada idéntica una vez, un turno `agente` nunca). Una tool `writes: true` ahora vale también sin
+  `mode: propose` si está en `confirm`: llama al servidor, detrás de la compuerta. `writes: true`
+  sin `propose` y fuera de `confirm` sigue siendo un error de carga, igual que un nombre en
+  `confirm` que no está en `tools[]`. `confirm` en un `mcp` ya no dispara el warning de "se ignora".
+- Loopback opcional para servidores MCP locales: con `ASTROMESH_MCP_ALLOW_LOOPBACK=1` (exacto,
+  leído en cada llamada) una tool `type: mcp` puede apuntar a `127.0.0.1`, `::1` o `localhost`
+  (sólo si resuelve únicamente a esas dos). Existe para clientes locales como Orrery, que levanta
+  su servidor MCP en `127.0.0.1` y lanza su runtime con la variable. Todo otro rango privado
+  (`10/8`, `192.168/16`, `169.254.169.254`, el resto de `127/8`, `::ffff:127.0.0.1`) sigue
+  bloqueado, y las integraciones (tools `api`) nunca reciben loopback, con o sin la variable. La
+  variable vale para todo el proceso y cualquier puerto de loopback: es para un runtime local de
+  un solo usuario (Orrery); nunca en despliegues compartidos/multi-tenant, donde la tool `mcp` de
+  cualquier agente podría hacerle POST a servicios locales como la API del core u Ollama.
+
+- Memoria conversacional `backend: sqlite` con `connection: {path: <archivo>}` (extra
+  `astromesh[sqlite]`; sin él, el error nombra `pip install 'astromesh[sqlite]'`). Un backend por
+  archivo, compartido por los agentes que lo declaran; las sesiones se separan por `session_id`. La
+  conexión se abre en el primer uso (crea la carpeta) y `AgentRuntime.aclose()` la cierra. Ignora
+  `ttl` (avisa si se declara). Es lo que necesita un runtime local sin Redis (Orrery) para que el
+  "si" de la compuerta de confirmación llegue con el turno anterior: sin historial el modelo no
+  tiene qué repetir y nada corre. El schema acepta `connection.path`.
+
+### Changed
+
+- `/v1/agents/{name}/run` responde 403 a un `ProviderBlockedError` (un bloqueo de Shockfront); el
+  resto de `ModelProviderError` sigue en 502. El payload de error suma `rule` (el código de
+  Shockfront, o `null` si no es un bloqueo) y el WebSocket manda
+  `error: "model_provider_blocked"`, `hint` y `rule` (los mismos campos que el REST).
+- `Agent.run` registra un `ProviderBlockedError` en INFO (`agent.run blocked by provider`, con
+  agente, sesión y regla; sin traceback ni prompt) en vez de `agent.run failed` con traceback, y el
+  episodio queda como `blocked` con la regla y sin la query, no como `error`.
+- Al construir un agente, un router que mezcla candidatos `shockfront` y directos bajo
+  `latency_optimized` o `round_robin` loguea un WARNING con agente, rol y estrategia (sin llaves):
+  con esas estrategias un prompt bloqueado se puede reenviar y lo contesta el candidato directo. El
+  agente carga igual; la documentación recomienda una estrategia que respete el orden.
+- `/v1/agents/{name}/run` rechaza con `400 provider_override_not_allowed` los headers
+  `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key` (BYOK) cuando el agente tiene un
+  candidato `shockfront` en algún rol: el override saltaría el firewall. Un agente sin `shockfront`
+  los sigue aceptando. El WebSocket no arma override, así que no cambia. Si el runtime no puede
+  decir si el agente es administrado, el override se rechaza igual (falla cerrado).
+- `/v1/agents/{name}/run` descarta las claves con prefijo `_` del `context` del body (son del
+  runtime: `_provider_override` lleva una API key y saltea los routers), salvo `_nexus_run_token`,
+  que acuña Nexus. Y `Agent.run` lanza `ProviderOverrideNotAllowed` (400
+  `provider_override_not_allowed` en la ruta) si recibe un `_provider_override` siendo un agente
+  con candidato `shockfront`, venga de donde venga.
+- `/v1/workflows/runs/{run_id}/resume`, `/approve` y `/reject` responden `403` con `rule` ante un
+  `ProviderBlockedError`, como `/v1/workflows/{name}/run`.
+
+### Fixed
+
+- Una corrida que muere con un error genérico (no timeout ni bloqueo) ahora cierra la llamada
+  gateada que dejó pendiente sin confirmar, igual que el timeout: la persona nunca vio el aviso, así
+  que su "si" del turno siguiente ya no la habilita.
+- El evento `tool_result` de una corrida ahora dice `ok: false` cuando la tool falló devolviendo
+  `success: false` (p. ej. un servidor MCP que responde 500), no sólo cuando levanta.
+- El provider `ollama` ya puede llamar tools. Devolvía los `tool_calls` crudos de Ollama
+  (`{"id", "function": {"index", "name", "arguments": {...}}}`) y ReAct caía con `KeyError: 'name'`
+  en la primera llamada; ahora `complete` y `stream` los entregan con la forma canónica de
+  `openai_compat` (`{"id", "name", "arguments": <dict>}`), con un `id` generado si Ollama no lo
+  manda. Además, los `tool_calls` que el patrón devuelve al modelo (con `arguments` como string
+  JSON) se reescriben como objeto antes de mandarlos, porque la API nativa de Ollama rechaza el
+  string con un 400 y la segunda vuelta del ciclo fallaba. `stream` ahora pasa `tools` convertidas
+  y `CompletionChunk` suma `tool_calls` (vacío por defecto).
 
 ## [0.75.1] - 2026-11-23
 
