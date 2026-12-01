@@ -279,7 +279,7 @@ export const COMPONENTS: Component[] = [
     name: 'Astromesh Herald',
     short: 'Herald',
     group: 'reach',
-    version: '0.15.1',
+    version: '0.16.0',
     released: '2026-11-23',
     tagline:
       'Communications gateway. WhatsApp, Telegram, Instagram, Messenger and web chat messages reach an agent behind Nexus; agents reach people back through one outbox.',
