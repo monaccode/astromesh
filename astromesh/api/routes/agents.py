@@ -308,6 +308,16 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
         raise HTTPException(
             status_code=400, detail=ProviderOverrideNotAllowed(agent_name).payload()
         )
+    engine = getattr(http_request.app.state, "workflow_engine", None)
+    tiene_cadena = getattr(_runtime, "has_chain", lambda _: False)(agent_name)
+    # A chain runs as a workflow whose trigger is persisted by the run store and returned by
+    # `GET /v1/workflows/runs/{id}`: the caller's key would be stored there. The chain steps never
+    # use the override either, so it is refused before anything is stored.
+    if byok and tiene_cadena and engine is not None:
+        raise HTTPException(
+            status_code=400,
+            detail=ProviderOverrideNotAllowed(agent_name, reason="chain").payload(),
+        )
     try:
         context = _caller_context(request.context)
 
@@ -320,9 +330,6 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
             request.session_id,
             len(request.query),
         )
-        engine = getattr(http_request.app.state, "workflow_engine", None)
-        tiene_cadena = getattr(_runtime, "has_chain", lambda _: False)(agent_name)
-
         if tiene_cadena and engine is not None:
             from astromesh.chain.compiler import chain_graph, chain_workflow_name
 
@@ -331,7 +338,8 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
                 trigger={
                     "query": request.query,
                     "session_id": request.session_id,
-                    "context": context,
+                    # Persisted with the run: no runtime-reserved `_` key goes in.
+                    "context": {k: v for k, v in context.items() if not k.startswith("_")},
                 },
             )
             paso_a = wf_result.steps.get(agent_name)

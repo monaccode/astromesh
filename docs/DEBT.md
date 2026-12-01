@@ -6,25 +6,6 @@ hacer para cerrarla.
 
 ---
 
-## La llave BYOK de un agente chain queda guardada en el estado del workflow — ABIERTA desde el 2026-11-30
-
-**Qué pasa:** cuando `/v1/agents/{name}/run` recibe los headers `X-Astromesh-Provider-Name` /
-`X-Astromesh-Provider-Key` y el agente es una cadena, `run_agent` agrega
-`context["_provider_override"]` (con la llave del cliente adentro) y ese `context` viaja en
-`trigger["context"]` (`astromesh/api/routes/agents.py`). `WorkflowEngine.run` lo guarda en
-`run.context` (`astromesh/workflow/__init__.py`), así que la llave queda persistida en el store del
-workflow (incluido `store_pg`) y `GET /v1/workflows/runs/{run_id}` la devuelve. Además el override
-no sirve de nada en ese camino: el ejecutor nunca le pasa el `context` a `runtime.run`.
-
-**Por qué se postergó:** lo encontró la revisión final de `source: shockfront` (PR #70) y existía
-antes en `develop`; quedó fuera del alcance de esa feature.
-
-**Qué hacer:** no poner `_provider_override` en el `context` del trigger (o rechazar BYOK para
-cadenas con 400), y agregar un test que verifique que la llave no aparece en el run guardado ni en
-la respuesta de `GET /v1/workflows/runs/{run_id}`.
-
----
-
 ## `source: shockfront` está en `develop` pero no en una release — ABIERTA desde el 2026-11-30
 
 **Qué pasa:** el PR #70 (`945b4ef`) agregó los modelos administrados por Shockfront y el CI de
@@ -171,3 +152,22 @@ propio (`astromesh-forge/src/utils/a2a.ts`). La validación es un espejo de
 de variable `^[A-Za-z_][A-Za-z0-9_]*$`, https salvo `allow_insecure_http`, sin credenciales en la
 URL) — y un formulario inválido no se aplica. Si el core cambia esos límites, hay que tocar los dos
 lados. `api` y `mcp` siguen sin ofrecerse para una tool nueva.
+
+---
+
+## ~~La llave BYOK de un agente chain queda guardada en el estado del workflow~~ — CERRADA el 2026-12-01
+
+Con los headers `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key` sobre un agente cadena,
+`run_agent` metía `context["_provider_override"]` (con la llave del cliente) en el trigger del
+workflow; `WorkflowEngine.run` lo guardaba en `run.context`, el store lo persistía (incluido
+`store_pg`) y `GET /v1/workflows/runs/{run_id}` lo devolvía. El override además no servía: el
+ejecutor nunca le pasa el `context` a `runtime.run`.
+
+**Cómo quedó (core 0.76.1):** BYOK sobre un agente cadena se rechaza con
+`400 provider_override_not_allowed` ("A per-request provider override is not supported for chain
+agents.") antes de crear el run, igual que para los agentes administrados por Shockfront. Defensa
+en profundidad: el trigger de la cadena no lleva ninguna clave `_` reservada del runtime
+(`astromesh/api/routes/agents.py`) y `WorkflowEngine.run` descarta `_provider_override` del
+`context` del trigger venga de quien venga (`astromesh/workflow/__init__.py`). Los tests están en
+`tests/test_chain_api.py`: 400 sin run guardado, run normal sin claves `_`, el engine no persiste el
+override aunque lo reciba, y un agente común sigue aceptando BYOK.

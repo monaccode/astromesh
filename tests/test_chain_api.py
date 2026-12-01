@@ -207,3 +207,106 @@ async def test_un_bloqueo_en_un_eslabon_no_se_reintenta_ni_va_a_on_error(client_
     assert resp.status_code == 403
     assert resp.json()["detail"]["rule"] == "pii.input"
     assert llamadas == {"b": 1, "c": 0}
+
+
+# --- BYOK en cadenas: la llave del cliente no se guarda en el workflow ---
+
+BYOK = {"X-Astromesh-Provider-Name": "openai", "X-Astromesh-Provider-Key": "sk-secreta-123"}
+
+
+def _runs_guardados(client):
+    return list(client.app_state.workflow_engine._store._runs.values())
+
+
+async def test_cadena_con_byok_se_rechaza_con_400_sin_guardar_run(client):
+    _falsificar_agentes(client, {"a": "x", "b": "y", "c": "z"})
+
+    resp = await client.post(
+        "/v1/agents/a/run", json={"query": "un lead", "session_id": "s1"}, headers=BYOK
+    )
+
+    assert resp.status_code == 400
+    detail = resp.json()["detail"]
+    assert detail["error"] == "provider_override_not_allowed"
+    assert "chain" in detail["message"]
+    assert "sk-secreta-123" not in resp.text
+    assert _runs_guardados(client) == [], "no se debe crear ningún run"
+
+
+async def test_run_de_cadena_no_persiste_claves_internas(client):
+    _falsificar_agentes(
+        client,
+        {"a": 'Ok.\n```json\n{"score": 9}\n```', "b": "mail", "c": "crm"},
+    )
+
+    resp = await client.post(
+        "/v1/agents/a/run",
+        json={"query": "un lead", "session_id": "s1", "context": {"canal": "web"}},
+    )
+
+    assert resp.status_code == 200
+    runs = _runs_guardados(client)
+    assert len(runs) == 1
+    contexto = runs[0].context["trigger"]["context"]
+    assert contexto == {"canal": "web"}
+    assert not any(k.startswith("_") for k in contexto)
+
+    detalle = await client.get(f"/v1/workflows/runs/{runs[0].run_id}")
+    assert detalle.status_code == 200
+    assert "_provider_override" not in detalle.text
+
+
+async def test_engine_no_persiste_provider_override_aunque_lo_reciba(client):
+    """Defensa en profundidad: aunque un caller futuro lo meta en el trigger, no se guarda."""
+    from astromesh.chain.compiler import chain_workflow_name
+
+    _falsificar_agentes(
+        client,
+        {"a": 'Ok.\n```json\n{"score": 9}\n```', "b": "mail", "c": "crm"},
+    )
+    engine = client.app_state.workflow_engine
+
+    result = await engine.run(
+        chain_workflow_name("a"),
+        trigger={
+            "query": "un lead",
+            "session_id": "s1",
+            "context": {
+                "canal": "web",
+                "_provider_override": {"name": "openai", "key": "sk-secreta-123"},
+            },
+        },
+    )
+
+    guardado = await engine._store.load(result.run_id)
+    assert "_provider_override" not in guardado.context["trigger"]["context"]
+    detalle = await client.get(f"/v1/workflows/runs/{result.run_id}")
+    assert "sk-secreta-123" not in detalle.text
+
+
+async def test_agente_sin_cadena_acepta_byok(client):
+    """Un agente común (ni cadena ni shockfront) sigue aceptando el override por request."""
+    from astromesh.api.routes import agents as agents_route
+
+    visto = {}
+
+    async def run_falso(agent_name, query, session_id, context, **kwargs):
+        visto["context"] = context
+        return {"answer": "ok", "steps": []}
+
+    runtime = agents_route._runtime
+    original = runtime.run
+    runtime.run = run_falso
+    try:
+        resp = await client.post(
+            "/v1/agents/solo/run", json={"query": "hola", "session_id": "s1"}, headers=BYOK
+        )
+    finally:
+        runtime.run = original
+
+    assert resp.status_code == 200
+    assert visto["context"]["_provider_override"] == {
+        "name": "openai",
+        "key": "sk-secreta-123",
+    }
+    assert _runs_guardados(client) == []

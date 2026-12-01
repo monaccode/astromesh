@@ -584,7 +584,8 @@ accepted. Both `X-Shockfront-Key` and `Authorization: Bearer` are sent; the edge
   `/v1/agents/{name}/run` refuses the `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key`
   headers with `400 provider_override_not_allowed`: the override would skip the firewall. Reserved
   `_`-prefixed keys in the request's `context` are dropped, so the body cannot set an override
-  either.
+  either. Chain agents (`spec.chain`) refuse the same headers with the same `400`: a chain runs as
+  a persisted workflow, so the key would be stored with the run.
 - **Cost is 0.** Shockfront enforces the budget, so cost reports show Shockfront traffic at 0. Under
   `cost_optimized` a 0-cost candidate ties with Ollama and beats priced sources; set
   `routing.strategy` or the order of candidates where you want it.
