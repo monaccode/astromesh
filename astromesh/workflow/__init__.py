@@ -21,6 +21,18 @@ from astromesh.workflow.models import (
 )
 from astromesh.workflow.store import InMemoryRunStore, WorkflowRunStore
 
+# Runtime-reserved context keys that carry credentials. The trigger is persisted with the run (and
+# returned by `GET /v1/workflows/runs/{id}`), so these never go into it, whoever the caller is.
+_CLAVES_SECRETAS = frozenset({"_provider_override"})
+
+
+def _sin_claves_secretas(trigger: dict[str, Any]) -> dict[str, Any]:
+    contexto = trigger.get("context") if isinstance(trigger, dict) else None
+    if not isinstance(contexto, dict) or not _CLAVES_SECRETAS & contexto.keys():
+        return trigger
+    limpio = {k: v for k, v in contexto.items() if k not in _CLAVES_SECRETAS}
+    return {**trigger, "context": limpio}
+
 
 class WorkflowEngine:
     """Loads workflow YAML specs and orchestrates multi-step execution."""
@@ -77,7 +89,7 @@ class WorkflowEngine:
             workflow_name=workflow_name,
             status="running",
             current_index=0,
-            context={"trigger": trigger, "steps": {}},
+            context={"trigger": _sin_claves_secretas(trigger), "steps": {}},
             created_at=datetime.now(UTC).isoformat(),
         )
         await self._store.create(run)

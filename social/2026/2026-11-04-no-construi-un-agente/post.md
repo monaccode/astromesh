@@ -9,7 +9,7 @@ url: https://lnkd.in/p/dngvWFdn
 images: [01]
 relacionado: 2026/2026-11-04-el-viaje-de-un-hola (segunda parte, carrusel, para publicar 2026-11-05)
 fuentes: docs-site/src/data/ecosystem.ts (19 componentes, 6 grupos, versiones); README.md (7 patrones · 7 tipos de tool; librerías sin runtime desde LangChain, CrewAI, PydanticAI, OpenAI Agents SDK…); memoria astromesh-context (nivel 2 pendiente, documentado). Cifras medidas el 2026-11-04 en 13 repos locales (astromesh, -a2a, -context, -cortex, -herald, -leia, -nebula, -nexus, -okf, -os, -prisma, -rag, -sdd): 2.665 commits sin merges (git log --no-merges); ~4.900 funciones de test (def test_ Python 3.548 + func Test Go 889 + it/test TS 488; los parametrizados cuentan una vez); 9 públicos y 4 privados (Cortex, Herald, Nexus, Prisma) según gh repo view.
-retorica: "10 meses" es el marco del autor; el primer commit de astromesh es 2026-03-06 (Clarus, 2025-12-17, no entra en las cifras). Bowshock (privado) queda fuera a propósito. El párrafo de Runa está pendiente: lo escribe Juan Carlos.
+retorica: "10 meses" es el marco del autor; el primer commit de astromesh es 2026-03-06 (Clarus, 2025-12-17, no entra en las cifras). Shockfront (antes Bowshock, privado) queda fuera a propósito. El párrafo de Runa está pendiente: lo escribe Juan Carlos.
 ---
 
 No construí un agente en estos 10 meses.

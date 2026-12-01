@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import errno
 import socket
-from typing import Any
+from typing import Any, ClassVar
 
 
 class AgentConfigError(ValueError):
@@ -67,18 +67,28 @@ class ProviderBlockedError(ModelProviderError):
 
 
 class ProviderOverrideNotAllowed(Exception):
-    """A per-request provider override (BYOK) was asked for an agent whose models are managed by
-    Shockfront. Refused: the override would send the request straight to another provider and
-    skip the firewall. The API answers 400 with ``code``."""
+    """A per-request provider override (BYOK) was asked for an agent that cannot take one.
+    Refused with 400 and ``code``:
+
+    - ``reason="shockfront"``: the agent's models are managed by Shockfront; the override would
+      send the request straight to another provider and skip the firewall.
+    - ``reason="chain"``: the agent is a chain; its run is a workflow whose trigger is persisted,
+      so the caller's key would be stored, and the chain steps never use the override anyway."""
 
     code = "provider_override_not_allowed"
 
-    def __init__(self, agent: str) -> None:
-        self.agent = agent
-        super().__init__(
+    _MESSAGES: ClassVar[dict[str, str]] = {
+        "shockfront": (
             "This agent's models are managed by Shockfront; a per-request provider override is "
             "not allowed."
-        )
+        ),
+        "chain": "A per-request provider override is not supported for chain agents.",
+    }
+
+    def __init__(self, agent: str, reason: str = "shockfront") -> None:
+        self.agent = agent
+        self.reason = reason
+        super().__init__(self._MESSAGES[reason])
 
     def payload(self) -> dict:
         return {"error": self.code, "message": str(self)}

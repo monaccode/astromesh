@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.76.1] - 2026-12-01
+
+### Fixed
+
+- **Seguridad:** la llave BYOK de un agente cadena ya no queda guardada en el estado del workflow.
+  `/v1/agents/{name}/run` con `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key` sobre un
+  agente con `spec.chain` ahora responde `400 provider_override_not_allowed` ("A per-request
+  provider override is not supported for chain agents.") antes de crear el run; antes la llave
+  viajaba en `trigger.context._provider_override`, la persistía el store del workflow (incluido
+  `store_pg`) y la devolvía `GET /v1/workflows/runs/{run_id}`, sin que el override se usara. Como
+  defensa en profundidad, el trigger de una cadena no lleva claves `_` reservadas del runtime y
+  `WorkflowEngine.run` descarta `_provider_override` del `context` del trigger venga de donde venga.
+
 ## [0.76.0] - 2026-12-01
 
 ### Added
