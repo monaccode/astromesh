@@ -88,7 +88,7 @@ spec:
   # --- Model Selection ---
   model:
     primary:
-      provider: ollama          # Provider type (ollama, openai_compat, vllm, llamacpp, hf_tgi, onnx)
+      provider: ollama          # Provider type (ollama, openai_compat, shockfront, vllm, llamacpp, hf_tgi, onnx)
       model: "llama3.1:8b"      # Model name/path
       endpoint: "http://ollama:11434"
       parameters:
@@ -271,10 +271,13 @@ invierte, la decisión de hacerlo declarativo hay que revisarla.
   # --- Memory ---
   memory:
     conversational:
-      backend: redis            # redis | postgres | sqlite
+      backend: redis            # redis | sqlite
+      connection:
+        url: redis://localhost:6379/0   # redis
+        # path: /abs/path/memory.db     # sqlite (astromesh[sqlite]); ttl is ignored
       strategy: sliding_window  # sliding_window | summary | token_budget
       max_turns: 20             # For sliding_window: how many turns to keep
-      ttl: 3600                 # Optional: time-to-live in seconds (redis)
+      ttl: 3600                 # Optional: time-to-live in seconds (redis only)
 
     semantic:                   # Optional: vector-based memory
       backend: chromadb         # pgvector | chromadb | qdrant | faiss
@@ -479,6 +482,14 @@ spec:
         - "gpt-4o"
         - "gpt-4o-mini"
 
+    # --- Shockfront (managed models) ---
+    shockfront:
+      type: shockfront
+      endpoint: "https://gw.shockfront.ai/managed/v1"   # Default; may be omitted
+      api_key_env: SHOCKFRONT_KEY                       # Default; may be omitted
+      models:
+        - "support-model"           # Required in practice: the Shockfront catalog alias
+
     # `headers` values accept ${VAR}. This is deliberately stricter than the lenient expansion
     # elsewhere: an unset variable (even as part of a value, e.g. "Bearer ${TOKEN}") is a
     # configuration error and the engine skips that candidate. `Authorization`, `Content-Type`,
@@ -521,10 +532,64 @@ spec:
 |------|-------------|-----------------|
 | `ollama` | Ollama local inference | `http://host:11434` |
 | `openai_compat` | Any OpenAI-compatible API | `https://api.example.com/v1` |
+| `shockfront` | Shockfront managed models (firewalled gateway) | `https://gw.shockfront.ai/managed/v1` (default) |
 | `vllm` | vLLM serving engine | `http://host:8000` |
 | `llamacpp` | llama.cpp server | `http://host:8080` |
 | `hf_tgi` | HuggingFace Text Generation Inference | `http://host:80` |
 | `onnx` | ONNX Runtime (local) | No endpoint needed |
+
+#### Shockfront (managed models)
+
+`shockfront` sends the request through a Shockfront gateway instead of straight to a model
+provider. The `model` is a catalog **alias**, not a provider model name, and it is required.
+With a `providerRef`, the `providers.yaml` entry needs `models: [<alias>]`; without it the entry
+name is sent as the alias.
+
+```yaml
+# Agent YAML
+spec:
+  model:
+    primary:
+      source: shockfront
+      model: support-model          # Catalog alias (required)
+    fallback:                     # Direct (non-Shockfront): can bypass the firewall, see below
+      provider: ollama
+      model: "llama3.1:8b"
+      endpoint: "http://ollama:11434"
+```
+
+Keys: `model` (alias), `endpoint` (default `https://gw.shockfront.ai/managed/v1`), `api_key` /
+`api_key_env` (default env var `SHOCKFRONT_KEY`), `parameters` and `timeout`. `headers` is not
+accepted. Both `X-Shockfront-Key` and `Authorization: Bearer` are sent; the edge ignores
+`Authorization`. The key never appears in logs, traces or error messages.
+
+> **Warning:** A direct fallback can bypass the firewall: if a managed primary has a non-Shockfront fallback (like `ollama` above), any non-block error on the primary sends the request to that fallback, unfiltered. Blocks never fall back, but timeouts, `managed.*` and 401 do. That layout is your choice; use only Shockfront candidates if every request must go through the firewall.
+
+> **Warning:** Keep a router that mixes Shockfront and direct candidates on an order-preserving strategy (`cost_optimized` with the Shockfront candidate first). Under `latency_optimized` or `round_robin` the direct candidate can come first on a later request, so a prompt the firewall blocked can be sent again and be answered by the direct candidate, unfiltered. The agent still loads, and the runtime logs a warning naming the agent, role and strategy.
+
+- **A firewall block is final.** The request is not retried, never falls back to another
+  candidate and does not count toward the circuit breaker. This includes a cut stream and
+  `edge.policy_unavailable` (fail closed). `/v1/agents/{name}/run` answers `403` with
+  `{"error": "model_provider_blocked", "message", "hint", "rule"}`; the WebSocket sends an
+  `error` event with `error`, `message`, `hint` and `rule`. `rule` is a Shockfront rule id or an `edge.*` code
+  (`edge.price_unknown`, `edge.redaction_failed`, `edge.unparseable_tool_call`,
+  `edge.unevaluated_output`, `edge.policy_unavailable`). `rule` is present on every model error
+  payload and is `null` unless the error is a block.
+- Any other Shockfront error (`managed.*`, 401, a mid-stream `shockfront-upstream-error`) is a
+  plain provider error: it fails over like any other and answers `502`. `managed.*` errors are
+  reported as `model_provider_http_error` with a hint per code (for example
+  `managed.credential_rejected`: replace the provider key in the Shockfront console).
+
+- **No per-request provider override.** For an agent with a Shockfront candidate in any role,
+  `/v1/agents/{name}/run` refuses the `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key`
+  headers with `400 provider_override_not_allowed`: the override would skip the firewall. Reserved
+  `_`-prefixed keys in the request's `context` are dropped, so the body cannot set an override
+  either.
+- **Cost is 0.** Shockfront enforces the budget, so cost reports show Shockfront traffic at 0. Under
+  `cost_optimized` a 0-cost candidate ties with Ollama and beats priced sources; set
+  `routing.strategy` or the order of candidates where you want it.
+- The response `model` is the alias. `supports_vision` is always true. No session header is
+  sent in this release.
 
 ---
 

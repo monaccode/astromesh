@@ -150,3 +150,60 @@ async def test_grafo_404_si_no_hay_cadena(client):
 async def test_grafo_404_si_no_existe_el_agente(client):
     resp = await client.get("/v1/agents/fantasma/chain")
     assert resp.status_code == 404
+
+
+CHAIN_BLOQUEO = """  chain:
+    on_complete:
+      - agent: b
+        retry: {max_attempts: 3, backoff: fixed, initial_delay_seconds: 0}
+        on_error: a__c
+      - agent: c
+"""
+
+
+@pytest.fixture
+async def client_bloqueo(tmp_path, monkeypatch):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    (agents / "a.agent.yaml").write_text(
+        BASE.format(nombre="a", extra=CHAIN_BLOQUEO), encoding="utf-8"
+    )
+    for nombre in ("b", "c"):
+        (agents / f"{nombre}.agent.yaml").write_text(
+            BASE.format(nombre=nombre, extra=""), encoding="utf-8"
+        )
+    monkeypatch.setenv("ASTROMESH_CONFIG_DIR", str(tmp_path))
+    monkeypatch.delenv("ASTROMESH_SKIP_RUNTIME", raising=False)
+    from astromesh.api.main import app
+    from astromesh.api.routes import agents as agents_route
+
+    monkeypatch.setattr(agents_route, "_runtime", None)
+    transport = ASGITransport(app=app)
+    async with LifespanManager(app), AsyncClient(transport=transport, base_url="http://test") as c:
+        c.app_state = app.state
+        yield c
+
+
+async def test_un_bloqueo_en_un_eslabon_no_se_reintenta_ni_va_a_on_error(client_bloqueo):
+    from astromesh.errors import ProviderBlockedError
+
+    runtime = client_bloqueo.app_state.workflow_engine._runtime
+    llamadas = {"b": 0, "c": 0}
+
+    async def bloquea(query, context, model_fn, tool_fn, tools, max_iterations=10):
+        llamadas["b"] += 1
+        raise ProviderBlockedError("Shockfront blocked the request", rule="pii.input", hint="h")
+
+    async def c_corre(query, context, model_fn, tool_fn, tools, max_iterations=10):
+        llamadas["c"] += 1
+        return {"answer": "c", "steps": []}
+
+    runtime._agents["a"]._pattern.execute = _hacer_execute("a")
+    runtime._agents["b"]._pattern.execute = bloquea
+    runtime._agents["c"]._pattern.execute = c_corre
+
+    resp = await client_bloqueo.post("/v1/agents/a/run", json={"query": "q", "session_id": "s1"})
+
+    assert resp.status_code == 403
+    assert resp.json()["detail"]["rule"] == "pii.input"
+    assert llamadas == {"b": 1, "c": 0}

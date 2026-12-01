@@ -5,7 +5,8 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from astromesh.api.usage import usage_from_trace
-from astromesh.errors import AgentRunTimeout
+from astromesh.errors import AgentRunTimeout, ProviderBlockedError
+from astromesh.runtime.engine import _PENDIENTES
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ async def _run_and_stream(
     session_id: str,
     query: str,
     desde_humano: bool = True,
+    connections: dict | None = None,
 ):
     """Run the agent, streaming its events to the socket as they happen.
 
@@ -85,7 +87,14 @@ async def _run_and_stream(
     )
 
     run_task = asyncio.create_task(
-        _runtime.run(agent_name, query, session_id, on_event=on_event, desde_humano=desde_humano)
+        _runtime.run(
+            agent_name,
+            query,
+            session_id,
+            on_event=on_event,
+            connections=connections,
+            desde_humano=desde_humano,
+        )
     )
 
     try:
@@ -115,6 +124,9 @@ async def _run_and_stream(
             await run_task
         except asyncio.CancelledError:
             pass
+        except ProviderBlockedError:
+            # Not a crash: the same exception is handled right below.
+            pass
         except Exception:
             logger.exception(
                 "run task raised during teardown agent=%s session=%s", agent_name, session_id
@@ -134,11 +146,27 @@ async def _run_and_stream(
             websocket,
         )
         return
+    except ProviderBlockedError as e:
+        # A policy block is not a crash: one info line, never the prompt.
+        logger.info("agent run blocked agent=%s session=%s rule=%s", agent_name, session_id, e.rule)
+        await manager.send_message(
+            {
+                "type": "error",
+                "error": "model_provider_blocked",
+                "message": str(e),
+                "hint": e.hint,
+                "rule": e.rule,
+            },
+            websocket,
+        )
+        return
     except Exception as e:
         logger.exception("agent run failed agent=%s session=%s", agent_name, session_id)
         await manager.send_message({"type": "error", "message": str(e)}, websocket)
         return
 
+    # Lectura sin consumir: el cliente (Orrery) necesita saber qué espera un "si".
+    pendiente = _PENDIENTES.pendiente(session_id)
     await manager.send_message(
         {
             "type": "done",
@@ -148,6 +176,11 @@ async def _run_and_stream(
             "propuestas": result.get("propuestas") or [],
             "blocked": bool(result.get("blocked")),
             "guardrail": result.get("guardrail"),
+            "pendiente": (
+                {"tool": pendiente["tool"], "argumentos": pendiente["argumentos"]}
+                if pendiente is not None and not pendiente["ok"]
+                else None
+            ),
         },
         websocket,
     )
@@ -184,6 +217,16 @@ async def agent_websocket(websocket: WebSocket, agent_name: str):
                 )
                 continue
 
+            connections = message.get("connections")
+            if connections is not None and not isinstance(connections, dict):
+                # Mismo dominio que `AgentRunRequest.connections` (dict | None).
+                # El mensaje no incluye el valor: son credenciales.
+                await manager.send_message(
+                    {"type": "error", "message": "invalid connections: expected an object"},
+                    websocket,
+                )
+                continue
+
             if not _runtime:
                 await manager.send_message(
                     {"type": "error", "message": "Runtime not initialized"}, websocket
@@ -191,7 +234,12 @@ async def agent_websocket(websocket: WebSocket, agent_name: str):
                 continue
 
             await _run_and_stream(
-                websocket, agent_name, session_id, query, desde_humano=(origen == "humano")
+                websocket,
+                agent_name,
+                session_id,
+                query,
+                desde_humano=(origen == "humano"),
+                connections=connections,
             )
     except WebSocketDisconnect:
         pass

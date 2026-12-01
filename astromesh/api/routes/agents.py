@@ -11,6 +11,8 @@ from astromesh.errors import (
     AgentConfigError,
     AgentRunTimeout,
     ModelProviderError,
+    ProviderBlockedError,
+    ProviderOverrideNotAllowed,
     model_provider_error_payload,
 )
 
@@ -275,16 +277,41 @@ def _construir_chain(wf_result, agent_name: str, grafo: dict) -> dict:
     }
 
 
+# `_`-prefixed context keys are reserved for the runtime (`_provider_override` carries an API key
+# and bypasses the model routers). A request body must never set them, with one exception:
+# `_nexus_run_token`, the per-run credential Nexus mints and sends in the body context of this
+# route (Nexus drops any caller-supplied value before injecting its own).
+_CALLER_RESERVED_KEYS = frozenset({"_nexus_run_token"})
+
+
+def _caller_context(raw: dict | None) -> dict:
+    return {
+        k: v
+        for k, v in (raw or {}).items()
+        if not (isinstance(k, str) and k.startswith("_")) or k in _CALLER_RESERVED_KEYS
+    }
+
+
 @router.post("/agents/{agent_name}/run")
 async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Request):
     if not _runtime:
         raise HTTPException(status_code=503, detail="Runtime not initialized")
+    provider_key = http_request.headers.get("X-Astromesh-Provider-Key")
+    provider_name = http_request.headers.get("X-Astromesh-Provider-Name")
+    byok = bool(provider_key and provider_name)
+    # A managed agent's requests go through the Shockfront firewall; a per-request provider
+    # override would send them straight to another provider and skip it. Checked before the
+    # `try` so the 400 is not turned into a 500 by the catch-all below.
+    # Fails closed: a runtime that cannot say whether the agent is managed gets no override.
+    uses_shockfront = getattr(_runtime, "uses_shockfront", None)
+    if byok and (uses_shockfront is None or uses_shockfront(agent_name)):
+        raise HTTPException(
+            status_code=400, detail=ProviderOverrideNotAllowed(agent_name).payload()
+        )
     try:
-        context = dict(request.context) if request.context else {}
+        context = _caller_context(request.context)
 
-        provider_key = http_request.headers.get("X-Astromesh-Provider-Key")
-        provider_name = http_request.headers.get("X-Astromesh-Provider-Name")
-        if provider_key and provider_name:
+        if byok:
             context["_provider_override"] = {"name": provider_name, "key": provider_key}
 
         logger.debug(
@@ -351,6 +378,10 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
         ) from e
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+    except ProviderOverrideNotAllowed as e:
+        raise HTTPException(status_code=400, detail=e.payload()) from e
+    except ProviderBlockedError as e:
+        raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
     except ModelProviderError as e:
         raise HTTPException(status_code=502, detail=model_provider_error_payload(e)) from e
     except Exception as e:

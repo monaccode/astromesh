@@ -45,6 +45,10 @@ class CompletionChunk:
     provider: str
     done: bool = False
     usage: dict | None = None
+    # Tool calls carried by this chunk, already in the canonical
+    # {"id", "name", "arguments": <dict>} shape. Empty for providers that do not
+    # stream them.
+    tool_calls: list = field(default_factory=list)
 
 
 @dataclass

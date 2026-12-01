@@ -200,6 +200,27 @@ def test_a_failing_run_sends_error_not_silence(client, mock_runtime):
     assert "explotó" in events[-1]["message"]
 
 
+def test_a_blocked_run_sends_error_with_code_and_rule(client, mock_runtime, caplog):
+    from astromesh.errors import ProviderBlockedError
+
+    mock_runtime.run = AsyncMock(
+        side_effect=ProviderBlockedError("bloqueado", rule="pii.input", hint="mirá el log")
+    )
+
+    with caplog.at_level(logging.INFO), client.websocket_connect("/v1/ws/agent/demo") as ws:
+        ws.send_json({"query": "hola"})
+        events = _drain(ws)
+
+    assert events[-1] == {
+        "type": "error",
+        "error": "model_provider_blocked",
+        "message": "bloqueado",
+        "hint": "mirá el log",
+        "rule": "pii.input",
+    }
+    assert not [r for r in caplog.records if r.exc_info]
+
+
 def test_an_unknown_agent_sends_error(client, mock_runtime):
     mock_runtime.run = AsyncMock(side_effect=ValueError("Agent 'nope' not found"))
 
@@ -511,3 +532,15 @@ def test_done_sin_bloqueo(client, mock_runtime):
         done = _drain(ws)[-1]
     assert done["blocked"] is False
     assert done["guardrail"] is None
+
+
+def test_ws_takes_no_provider_override(client, mock_runtime):
+    # The per-request BYOK override exists only on REST /run (refused there for a shockfront
+    # agent). The WebSocket never builds one, so a managed agent cannot be bypassed from here.
+    headers = {"X-Astromesh-Provider-Name": "openai", "X-Astromesh-Provider-Key": "sk-x"}
+    with client.websocket_connect("/v1/ws/agent/demo", headers=headers) as ws:
+        ws.send_json({"query": "hola", "context": {"_provider_override": {"name": "openai"}}})
+        _drain(ws)
+    args, kwargs = mock_runtime.run.await_args
+    assert not any(isinstance(a, dict) and "_provider_override" in a for a in args)
+    assert all(not (isinstance(v, dict) and "_provider_override" in v) for v in kwargs.values())

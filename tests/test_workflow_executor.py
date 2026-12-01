@@ -224,3 +224,19 @@ async def test_agent_run_timeout_propaga_sin_reintentos(executor, mock_runtime):
     with pytest.raises(AgentRunTimeout):
         await executor.execute_step(step, {"trigger": {}, "steps": {}})
     assert mock_runtime.run.await_count == 1
+
+
+async def test_provider_blocked_propaga_sin_reintentos(executor, mock_runtime):
+    from astromesh.errors import ProviderBlockedError
+
+    mock_runtime.run = AsyncMock(side_effect=ProviderBlockedError("blocked", rule="pii.input"))
+    step = StepSpec(
+        name="s",
+        agent="a",
+        input_template="q",
+        retry=RetryConfig(max_attempts=3, initial_delay_seconds=0),
+        on_error="otro",
+    )
+    with pytest.raises(ProviderBlockedError):
+        await executor.execute_step(step, {"trigger": {}, "steps": {}})
+    assert mock_runtime.run.await_count == 1

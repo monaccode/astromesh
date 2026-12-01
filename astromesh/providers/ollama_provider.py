@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import logging
 import time
+import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 
 from .base import CompletionChunk, CompletionResponse
+from .openai_compat import _normalize_tool_calls as _normalize_openai_tool_calls
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,57 @@ def _split_options(params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, An
         else:
             top_level[key] = value
     return options, top_level
+
+
+def _normalize_tool_calls(raw: list[dict] | None) -> list[dict]:
+    """Ollama's tool_calls in astromesh's canonical shape, the one openai_compat yields.
+
+    Ollama's native /api/chat answers ``{"id", "function": {"index", "name",
+    "arguments": {...}}}``; the orchestration patterns read ``{"id", "name",
+    "arguments": <dict>}`` and crashed with ``KeyError: 'name'``. Older Ollama
+    builds omit ``id``, so one is generated: the pattern echoes it back as the
+    ``tool_call_id`` of the tool message.
+    """
+    normalized = _normalize_openai_tool_calls(raw)
+    for tc in normalized:
+        if not tc["id"]:
+            tc["id"] = f"call_{uuid.uuid4().hex[:12]}"
+    return normalized
+
+
+def _to_ollama_messages(messages: list[dict]) -> list[dict]:
+    """Rewrite echoed assistant tool_calls into the shape Ollama accepts.
+
+    The patterns echo each call in the OpenAI wire shape, with ``arguments`` as
+    a JSON string. Ollama's native API wants an object there and rejects the
+    string with a 400 (``Value looks like object, but can't find closing '}'``),
+    so the second turn of any tool loop failed. Arguments are decoded back into
+    a dict; messages without tool_calls pass through untouched.
+    """
+    converted: list[dict] = []
+    for msg in messages:
+        calls = msg.get("tool_calls")
+        if msg.get("role") != "assistant" or not calls:
+            converted.append(msg)
+            continue
+        new_calls = []
+        for tc in calls:
+            fn = tc.get("function")
+            if not isinstance(fn, dict):
+                # Flat canonical shape {"id", "name", "arguments"}.
+                fn = {"name": tc.get("name", ""), "arguments": tc.get("arguments", {})}
+            args = fn.get("arguments", {})
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args) if args.strip() else {}
+                except json.JSONDecodeError:
+                    args = {"_raw": args}
+            new_call: dict[str, Any] = {"function": {"name": fn.get("name", ""), "arguments": args}}
+            if tc.get("id"):
+                new_call["id"] = tc["id"]
+            new_calls.append(new_call)
+        converted.append({**msg, "tool_calls": new_calls})
+    return converted
 
 
 class OllamaProvider:
@@ -140,7 +193,7 @@ class OllamaProvider:
     async def complete(self, messages: list[dict], **kwargs: Any) -> CompletionResponse:
         client = await self._get_client()
         model = kwargs.pop("model", self.model)
-        messages = self._convert_multimodal_messages(messages)
+        messages = _to_ollama_messages(self._convert_multimodal_messages(messages))
 
         payload: dict[str, Any] = {
             "model": model,
@@ -166,7 +219,7 @@ class OllamaProvider:
         data = resp.json()
 
         content = data.get("message", {}).get("content", "")
-        tool_calls = data.get("message", {}).get("tool_calls", [])
+        tool_calls = _normalize_tool_calls(data.get("message", {}).get("tool_calls"))
         input_tokens = data.get("prompt_eval_count", 0)
         output_tokens = data.get("eval_count", 0)
 
@@ -183,13 +236,16 @@ class OllamaProvider:
     async def stream(self, messages: list[dict], **kwargs: Any) -> AsyncIterator[CompletionChunk]:
         client = await self._get_client()
         model = kwargs.pop("model", self.model)
-        messages = self._convert_multimodal_messages(messages)
+        messages = _to_ollama_messages(self._convert_multimodal_messages(messages))
 
         payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "stream": True,
         }
+        tools = kwargs.pop("tools", None)
+        if tools:
+            payload["tools"] = self._convert_tools(tools)
         options, top_level = _split_options({**self.parameters, **kwargs})
         payload.update(top_level)
         if options:
@@ -208,12 +264,14 @@ class OllamaProvider:
                         "input_tokens": chunk_data.get("prompt_eval_count", 0),
                         "output_tokens": chunk_data.get("eval_count", 0),
                     }
+                message = chunk_data.get("message", {})
                 yield CompletionChunk(
-                    content=chunk_data.get("message", {}).get("content", ""),
+                    content=message.get("content", ""),
                     model=model,
                     provider="ollama",
                     done=done,
                     usage=usage,
+                    tool_calls=_normalize_tool_calls(message.get("tool_calls")),
                 )
 
     async def health_check(self) -> bool:

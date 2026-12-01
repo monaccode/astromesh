@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from astromesh.errors import AgentRunTimeout
+from astromesh.errors import AgentRunTimeout, ProviderBlockedError
 from astromesh.observability.tracing import SpanStatus, TracingContext
 from astromesh.workflow.executor import StepExecutor
 from astromesh.workflow.loader import WorkflowLoader
@@ -346,8 +346,9 @@ class WorkflowEngine:
                 await self._store.save(run)
                 i += 1
 
-        except AgentRunTimeout:
-            # El plazo de la corrida de un agente sube tal cual (la ruta responde 504).
+        except (AgentRunTimeout, ProviderBlockedError):
+            # El plazo de la corrida de un agente sube tal cual (la ruta responde 504), y un
+            # bloqueo de política también (la ruta responde 403 con la regla).
             run.status = "failed"
             run.updated_at = datetime.now(UTC).isoformat()
             await self._store.save(run)

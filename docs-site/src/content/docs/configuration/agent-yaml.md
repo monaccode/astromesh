@@ -247,7 +247,7 @@ Each entry in a `candidates` array is an object with:
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `source` | No | Provider family: `litellm` (cloud multi-provider, see [Providers](/astromesh/configuration/providers/#litellm-source-cloud-multi-provider)), `ollama`, or `openai_compat` (aliases `openai`, `azure_openai`). If omitted, it is inferred from `model`: a name containing `/` (e.g. `anthropic/claude-opus-4-8`) infers `litellm`; otherwise it infers `openai_compat`. |
+| `source` | No | Provider family: `litellm` (cloud multi-provider, see [Providers](/astromesh/configuration/providers/#litellm-source-cloud-multi-provider)), `ollama`, `shockfront` (managed models, see [Providers](/astromesh/configuration/providers/#shockfront-managed-models); `model` is a catalog alias), or `openai_compat` (aliases `openai`, `azure_openai`). If omitted, it is inferred from `model`: a name containing `/` (e.g. `anthropic/claude-opus-4-8`) infers `litellm`; otherwise it infers `openai_compat`. |
 | `model` | Yes | Model name or path. Format depends on `source` (e.g. `"llama3.1:8b"` for Ollama, `"anthropic/claude-opus-4-8"` for LiteLLM). |
 | `endpoint` | No | Override endpoint URL. Defaults vary by `source` (e.g. `http://localhost:11434` for Ollama). |
 | `api_key_env` | No | Name of the environment variable containing the API key. |
@@ -337,7 +337,7 @@ See [A2A](/astromesh/a2a/introduction/) for the whole picture.
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `primary.provider` | Yes | Provider type. Must match a provider configured in `providers.yaml`. Values: `ollama`, `openai_compat`, `vllm`, `llamacpp`, `hf_tgi`, `onnx`. |
+| `primary.provider` | Yes | Provider type. Must match a provider configured in `providers.yaml`. Values: `ollama`, `openai_compat`, `shockfront`, `vllm`, `llamacpp`, `hf_tgi`, `onnx`. |
 | `primary.model` | Yes | Model name or path. Format depends on the provider (e.g., `"llama3.1:8b"` for Ollama, `"gpt-4o"` for OpenAI). |
 | `primary.endpoint` | Yes* | Provider endpoint URL. Not required for `onnx` (local inference). |
 | `primary.api_key_env` | No | Name of the environment variable containing the API key. The runtime reads `os.environ[api_key_env]` at startup. |

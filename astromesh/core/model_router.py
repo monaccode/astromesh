@@ -7,6 +7,7 @@ import time
 
 from astromesh.errors import (
     ModelProviderError,
+    ProviderBlockedError,
     explain_model_provider_failure,
     explain_no_eligible_providers,
 )
@@ -68,7 +69,9 @@ class ModelRouter:
         seconds.
 
         Raises ``ModelProviderError`` when every candidate has been exhausted
-        or no providers are configured.
+        or no providers are configured. A ``ProviderBlockedError`` from any
+        candidate (or the override) is final: it is re-raised as is, no later
+        candidate is tried and the provider's health is left untouched.
         """
         # Check for request-scoped provider override (BYOK)
         provider_override = kwargs.pop("provider_override", None)
@@ -78,6 +81,8 @@ class ModelRouter:
                 response = await override_provider.complete(messages, **kwargs)
                 response.latency_ms = 0.0
                 return response
+            except ProviderBlockedError:
+                raise
             except Exception as e:
                 raise ModelProviderError(
                     f"Request-scoped provider '{override_name}' could not complete the request.",
@@ -140,6 +145,9 @@ class ModelRouter:
                 self._request_count += 1
                 return response
 
+            except ProviderBlockedError:
+                # Final: no next candidate and no breaker accounting (health untouched).
+                raise
             except Exception as exc:  # noqa: BLE001
                 last_error = exc
                 health.consecutive_failures += 1

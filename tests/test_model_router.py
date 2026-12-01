@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from astromesh.core.model_router import ModelRouter
-from astromesh.errors import ModelProviderError
+from astromesh.errors import ModelProviderError, ProviderBlockedError
 from astromesh.providers.base import (
     CompletionChunk,
     CompletionResponse,
@@ -280,3 +280,69 @@ class TestModelRouterProviderOverride:
 
         override_provider.complete.assert_called_once()
         default_provider.complete.assert_not_called()
+
+
+class TestModelRouterProviderBlocked:
+    """A ProviderBlockedError is final: no fallback, no breaker accounting."""
+
+    @pytest.mark.asyncio
+    async def test_blocked_is_reraised_without_trying_next(self):
+        blocked = ProviderBlockedError("Request blocked by policy (pii.input)", rule="pii.input")
+        first = _make_mock_provider("sf", cost=0.0, complete_side_effect=blocked)
+        second = _make_mock_provider("direct", cost=0.0)
+        router = ModelRouter({"strategy": "cost_optimized"})
+        router.register_provider("cand0", first)
+        router.register_provider("cand1", second)
+        with pytest.raises(ProviderBlockedError) as exc:
+            await router.route([{"role": "user", "content": "x"}])
+        assert exc.value is blocked
+        assert exc.value.code == "model_provider_blocked"
+        assert exc.value.rule == "pii.input"
+        second.complete.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_blocked_does_not_count_toward_breaker(self):
+        blocked = ProviderBlockedError("blocked", rule="pii.input")
+        first = _make_mock_provider("sf", cost=0.0, complete_side_effect=blocked)
+        second = _make_mock_provider("direct", cost=0.0)
+        router = ModelRouter({"strategy": "cost_optimized"})
+        router.register_provider("cand0", first)
+        router.register_provider("cand1", second)
+        for _ in range(ModelRouter.CIRCUIT_BREAKER_THRESHOLD + 2):
+            with pytest.raises(ProviderBlockedError):
+                await router.route([{"role": "user", "content": "x"}])
+        assert router._health["cand0"].circuit_open is False
+        assert router._health["cand0"].consecutive_failures == 0
+        assert router._rank_candidates({})[0] == "cand0"
+        second.complete.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_blocked_leaves_prior_failure_count_untouched(self):
+        blocked = ProviderBlockedError("blocked", rule="r")
+        first = _make_mock_provider("sf", cost=0.0, complete_side_effect=blocked)
+        router = ModelRouter({"strategy": "cost_optimized"})
+        router.register_provider("cand0", first)
+        health = router._health["cand0"]
+        health.consecutive_failures = 2
+        last_check = health.last_check
+        with pytest.raises(ProviderBlockedError):
+            await router.route([{"role": "user", "content": "x"}])
+        assert health.consecutive_failures == 2
+        assert health.last_check == last_check
+
+    @pytest.mark.asyncio
+    async def test_blocked_on_override_path_is_not_wrapped(self):
+        blocked = ProviderBlockedError("blocked", rule="r")
+        provider = _make_mock_provider("x", complete_side_effect=blocked)
+        router = ModelRouter({"strategy": "cost_optimized"})
+        with pytest.raises(ProviderBlockedError) as exc:
+            await router.route(
+                [{"role": "user", "content": "x"}], provider_override=("x", provider)
+            )
+        assert exc.value is blocked
+        assert exc.value.code == "model_provider_blocked"
+
+    def test_blocked_is_a_model_provider_error(self):
+        assert issubclass(ProviderBlockedError, ModelProviderError)
+        e = ProviderBlockedError("m", rule="r", hint="h")
+        assert (e.code, e.rule, e.hint, str(e)) == ("model_provider_blocked", "r", "h", "m")

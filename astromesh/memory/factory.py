@@ -6,21 +6,33 @@ importar sin extras (la imagen de astromesh-os no los instala).
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import importlib.util
+import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from astromesh.core.memory import ConversationBackend, EpisodicBackend, SemanticBackend
 from astromesh.errors import AgentConfigError
 
+logger = logging.getLogger(__name__)
+
 _DEFAULT_TTL = 259200  # 72h
+
+# Un backend sqlite por archivo, compartido por los agentes que lo declaran: una
+# sola conexión por archivo (sin pelearse el lock de escritura) y un `reload` que
+# reconstruye los agentes no abre conexiones nuevas. `close_conversation_backends`
+# las cierra al apagar.
+_SQLITE: dict[str, ConversationBackend] = {}
 
 
 def build_conversation_backend(conv_config: dict | None) -> ConversationBackend | None:
     """Build a ConversationBackend from a normalized conversational config.
 
     conv_config is memory_config["conversational"], e.g.
-    {"backend": "redis", "connection": {"url": "redis://..."}, "ttl": 259200}.
+    {"backend": "redis", "connection": {"url": "redis://..."}, "ttl": 259200}
+    or {"backend": "sqlite", "connection": {"path": "/abs/memory.db"}}.
     Returns None when no backend is declared.
     """
     if not conv_config:
@@ -36,7 +48,38 @@ def build_conversation_backend(conv_config: dict | None) -> ConversationBackend 
         ttl = conv_config.get("ttl", _DEFAULT_TTL)
         return RedisConversationBackend(url, ttl=ttl)
 
+    if backend == "sqlite":
+        path = (conv_config.get("connection") or {}).get("path")
+        if not path or not isinstance(path, str):
+            raise AgentConfigError(
+                "memory.conversational.backend 'sqlite' necesita `connection.path` "
+                "(el archivo de la base)"
+            )
+        if "ttl" in conv_config:
+            logger.warning(
+                "memory.conversational: el backend sqlite ignora `ttl`; la conversación "
+                "queda en %s hasta que se borre",
+                path,
+            )
+        key = path if path == ":memory:" else str(Path(path).resolve())
+        if key not in _SQLITE:
+            cls = _clase(
+                "conversational", backend, "sqlite_conv", "SQLiteConversationBackend", "sqlite"
+            )
+            _SQLITE[key] = cls(key)
+        return _SQLITE[key]
+
     raise ValueError(f"unknown conversational backend {backend!r}")
+
+
+async def close_conversation_backends() -> None:
+    """Cierra las conexiones sqlite abiertas (para el apagado; no levanta).
+
+    El hilo de aiosqlite no es daemon: sin esto el proceso no termina. Un backend
+    cerrado vuelve a abrir solo si se lo usa otra vez."""
+    for backend in list(_SQLITE.values()):
+        with contextlib.suppress(Exception):
+            await backend.close()
 
 
 # backend → (módulo, clase, extra que lo instala)

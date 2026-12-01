@@ -261,6 +261,10 @@ def _normalize_tool_calls(raw: list[dict] | None) -> list[dict]:
 class OpenAICompatProvider:
     """Provider adapter for any OpenAI-compatible API (OpenAI, Azure, etc.)."""
 
+    # Fixed provider label for subclasses that front one service. ``None`` keeps the
+    # historical labels: derived from the model in complete(), "openai_compat" in stream().
+    provider_label: str | None = None
+
     def __init__(self, config: dict[str, Any] | None = None) -> None:
         config = config or {}
         self.base_url: str = config.get("base_url", "https://api.openai.com/v1")
@@ -298,6 +302,17 @@ class OpenAICompatProvider:
         return self._client
 
     # ------------------------------------------------------------------
+    # Override points (subclasses that speak a dialect of the API)
+    # ------------------------------------------------------------------
+
+    async def _raise_for_status(self, resp: httpx.Response, model: str) -> None:
+        """Raise a ``ModelProviderError`` for an error status; no-op otherwise."""
+        await _fallar_si_es_error(resp, model, self.base_url)
+
+    def _check_stream_chunk(self, chunk_data: dict, model: str) -> None:
+        """Inspect each parsed ``data:`` chunk before it is read; may raise. No-op here."""
+
+    # ------------------------------------------------------------------
     # ProviderProtocol implementation
     # ------------------------------------------------------------------
 
@@ -317,7 +332,7 @@ class OpenAICompatProvider:
         start = time.perf_counter()
         resp = await client.post("/chat/completions", json=payload)
         latency_ms = (time.perf_counter() - start) * 1000
-        await _fallar_si_es_error(resp, model, self.base_url)
+        await self._raise_for_status(resp, model)
         data = resp.json()
 
         choice = data["choices"][0]
@@ -331,7 +346,7 @@ class OpenAICompatProvider:
         return CompletionResponse(
             content=message.get("content", "") or "",
             model=model,
-            provider=_provider_label(model),
+            provider=self.provider_label or _provider_label(model),
             usage={
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
@@ -357,22 +372,26 @@ class OpenAICompatProvider:
         # TODO: if a streaming consumer ever needs cache tokens, the streamed usage
         # must also carry cache_read_input_tokens (from the final [DONE] chunk) like complete() does.
         async with client.stream("POST", "/chat/completions", json=payload) as resp:
-            await _fallar_si_es_error(resp, model, self.base_url)
+            await self._raise_for_status(resp, model)
             async for line in resp.aiter_lines():
                 if not line or not line.startswith("data: "):
                     continue
                 raw = line[len("data: ") :]
                 if raw.strip() == "[DONE]":
                     yield CompletionChunk(
-                        content="", model=model, provider="openai_compat", done=True
+                        content="",
+                        model=model,
+                        provider=self.provider_label or "openai_compat",
+                        done=True,
                     )
                     break
                 chunk_data = json.loads(raw)
+                self._check_stream_chunk(chunk_data, model)
                 delta = chunk_data["choices"][0].get("delta", {})
                 yield CompletionChunk(
                     content=delta.get("content", "") or "",
                     model=model,
-                    provider="openai_compat",
+                    provider=self.provider_label or "openai_compat",
                     done=False,
                 )
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 from collections.abc import Callable
 from typing import Any, Literal
@@ -29,6 +30,7 @@ from pydantic import (
     Field,
     StrictBool,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -110,18 +112,29 @@ class _ToolMcp(BaseModel):
     description: str = ""
     input_schema: dict
     #: Sin default a propósito: una entrada que no DECLARA `writes` no valida.
-    #: `true` sólo con `mode: propose` (OFFICIUM R3): la tool no llama al
-    #: servidor, propone (`integrations/propuestas.py`).
+    #: `true` con `mode: propose` (OFFICIUM R3): la tool no llama al servidor,
+    #: propone (`integrations/propuestas.py`). O `true` sin `mode` si el agente
+    #: la puso en `confirm`: llama al servidor, pero detrás de la compuerta de
+    #: confirmación humana (`runtime/confirmacion.py`).
     writes: StrictBool
     mode: Literal["propose"] | None = None
 
     @model_validator(mode="after")
-    def _escribe_solo_proponiendo(self):
-        if self.writes != (self.mode == "propose"):
+    def _escribe_proponiendo_o_confirmando(self, info: ValidationInfo):
+        # El `confirm` de la ficha llega por el context de la validación
+        # (`servidor_de_mcp`): una tool sola no sabe si el agente la gateó.
+        confirmadas = (info.context or {}).get("confirm") or frozenset()
+        if self.mode == "propose" and not self.writes:
             raise ValueError(
-                f"tool {self.name!r}: writes: {self.writes} con mode: {self.mode!r} — "
-                "una tool del servidor lee (writes: false) o propone (writes: true "
-                "con mode: propose), nunca escribe directo"
+                f"tool {self.name!r}: mode: propose con writes: false — sólo propone "
+                "una tool que escribe"
+            )
+        if self.writes and self.mode is None and self.name not in confirmadas:
+            raise ValueError(
+                f"tool {self.name!r}: writes: true sin mode: propose y fuera de confirm — "
+                "una tool del servidor lee (writes: false), propone (writes: true con "
+                "mode: propose) o escribe tras confirmar (su nombre en confirm), nunca "
+                "escribe directo"
             )
         return self
 
@@ -148,6 +161,9 @@ class _ServidorMcp(BaseModel):
     auth: _AuthMcp
     tools: list[_ToolMcp] = Field(min_length=1)
     rate_limit: dict | None = None
+    #: Nombres de `tools[]` (tal cual, sin normalizar) que piden un "si" humano
+    #: antes de cada llamada. Una `writes: true` sin `mode` sólo vale acá.
+    confirm: list[str] = Field(default_factory=list)
     # Lo consume el mapa de presupuestos del engine, no el servidor. `Any` a
     # propósito: un valor inválido avisa y usa el default como en los demás
     # tipos (engine `_cerrar`), en vez de tumbar el agente acá.
@@ -162,10 +178,25 @@ def nombre_de_tool(slug: str, nombre: str) -> str:
 
 def servidor_de_mcp(tool_def: dict) -> _ServidorMcp:
     """La ficha validada, o ValueError con el motivo (nombres incluidos)."""
+    confirm = tool_def.get("confirm")
+    # Si `confirm` no es una lista de strings, el campo lo rechaza con su motivo;
+    # el context queda vacío para no romper antes con un TypeError.
+    confirmadas = (
+        frozenset(confirm)
+        if isinstance(confirm, list) and all(isinstance(c, str) for c in confirm)
+        else frozenset()
+    )
     try:
-        s = _ServidorMcp.model_validate(tool_def)
+        s = _ServidorMcp.model_validate(tool_def, context={"confirm": confirmadas})
     except ValidationError as exc:
         raise ValueError(f"tool mcp {tool_def.get('name')!r}: ficha inválida: {exc}") from exc
+    # Un permiso que nombra una tool que no existe nunca gatea nada: levanta,
+    # como el `confirm` fuera de `actions` de una integración.
+    if fuera := sorted(set(s.confirm) - {t.name for t in s.tools}):
+        raise ValueError(
+            f"tool mcp {s.name!r}: confirm={fuera} no está en tools — ese permiso "
+            "nunca puede cumplirse"
+        )
     vistos: dict[str, str] = {}
     for t in s.tools:
         n = nombre_de_tool(s.name, t.name)
@@ -236,7 +267,10 @@ async def llamar_tool_mcp(
     # al importar, y el test del tope no podría achicarlo.
     timeout = timeout if timeout is not None else TIMEOUT_LLAMADA
 
-    t = TransportePineado(interno=transporte) if transporte else TransportePineado()
+    # Leída por llamada, no al importar: el opt-in de un cliente local (Orrery
+    # lanza el runtime con su servidor MCP en 127.0.0.1). Abre sólo loopback.
+    loopback = os.environ.get("ASTROMESH_MCP_ALLOW_LOOPBACK") == "1"
+    t = TransportePineado(interno=transporte, permitir_loopback=loopback)
     cliente = httpx.AsyncClient(
         transport=t, headers=headers, timeout=timeout, follow_redirects=False
     )
