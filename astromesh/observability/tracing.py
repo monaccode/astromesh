@@ -25,6 +25,9 @@ class Span:
     start_time: float = field(default_factory=time.time)
     end_time: float | None = None
     duration_ms: float | None = None
+    # start_time/end_time son marcas de pared para mostrar; la duración sale de un reloj
+    # monótono de alta resolución (en Windows time.time() avanza de a 15,6 ms).
+    _perf_start: float = field(default_factory=time.perf_counter, repr=False, compare=False)
 
     def set_attribute(self, key: str, value: Any):
         self.attributes[key] = value
@@ -40,7 +43,7 @@ class Span:
 
     def finish(self, status: SpanStatus = SpanStatus.OK):
         self.end_time = time.time()
-        self.duration_ms = (self.end_time - self.start_time) * 1000
+        self.duration_ms = (time.perf_counter() - self._perf_start) * 1000
         self.status = status
 
     def to_dict(self) -> dict:

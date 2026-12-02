@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- La duración de un span de tracing (`duration_ms`) se mide con un reloj monótono de alta
+  resolución (`time.perf_counter`) en lugar de `time.time()`. En Windows el reloj de pared avanza
+  de a 15,6 ms, así que un span rápido medía 0 ms y las métricas de latencia (`agent` y `llm`)
+  reportaban cero; un ajuste de hora además podía dar duraciones negativas. `start_time` y
+  `end_time` siguen siendo marcas de hora de pared.
+
 ## [0.76.1] - 2026-12-01
 
 ### Fixed
