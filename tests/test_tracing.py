@@ -158,3 +158,25 @@ class TestInternalCollector:
         collector = InternalCollector()
         traces = await collector.query_traces(agent="none", limit=10)
         assert traces == []
+
+
+def test_span_duration_uses_a_monotonic_high_resolution_clock(monkeypatch):
+    """La duración sale de perf_counter, no del reloj de pared.
+
+    En Windows time.time() avanza de a 15,6 ms: un span rápido medía 0 ms y las métricas de
+    latencia reportaban cero. Un ajuste de hora también podía dar duraciones negativas.
+    """
+    from astromesh.observability import tracing
+
+    ctx = tracing.TracingContext(agent_name="a", session_id="s")
+    span = ctx.start_span("agent.run")
+    span._perf_start = 100.0
+    # El reloj de pared retrocede una hora: la duración no se entera.
+    monkeypatch.setattr(tracing.time, "time", lambda: span.start_time - 3600.0)
+    monkeypatch.setattr(tracing.time, "perf_counter", lambda: 100.25)
+    ctx.finish_span(span)
+
+    assert span.duration_ms == 250.0
+    assert span.end_time == span.start_time - 3600.0
+    assert "duration_ms" in span.to_dict()
+    assert all(not k.startswith("_") for k in span.to_dict())
