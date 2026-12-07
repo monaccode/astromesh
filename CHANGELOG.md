@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Sección opcional `memory.shared` (`source: shockfront`) en el YAML del agente, con validación
   estricta de claves (`astromesh.memory.shared.config.parse_shared_config`). Errores tipados
-  `SharedMemory*` en `astromesh.errors`, uno por código de `/memory/v1`.
+  `SharedMemory*` en `astromesh.errors`, uno por código de `/memory/v1`. Cliente async de
+  `/memory/v1` (`ShockfrontMemoryClient`, `subject_wire`, `session_wire`).
 
 ### Fixed
 
