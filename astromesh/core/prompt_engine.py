@@ -1,4 +1,5 @@
 import json
+import re
 
 from jinja2 import BaseLoader, Undefined
 from jinja2.exceptions import SecurityError
@@ -33,6 +34,17 @@ def compact_json(value) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+_SEPARADORES_DE_LINEA = re.compile(r"[\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029]+")
+
+
+def oneline(value) -> str:
+    """El texto en una sola línea: cada tramo de saltos (`\\r`, `\\n`, U+2028...) es un espacio.
+
+    Un contenido que viene de afuera (la memoria compartida) no puede abrir un renglón nuevo en
+    el prompt y fingir un encabezado propio ("Rules (follow them):")."""
+    return _SEPARADORES_DE_LINEA.sub(" ", str(value))
+
+
 class PromptEngine:
     def __init__(self):
         # Sandbox: el system prompt lo escribe el tenant (personas de OFFICIUM,
@@ -46,8 +58,9 @@ class PromptEngine:
         # tests/test_prompt_engine_sandbox.py::test_la_corrida_falla_con_un_prompt_ssti).
         self._env = ImmutableSandboxedEnvironment(loader=BaseLoader(), undefined=SilentUndefined)
         # Lo usa el snippet de `shared_memory` (astromesh/memory/shared/render.py) para el
-        # contenido de un tipo `json`.
+        # contenido de un tipo `json`, y para dejar cada ítem en un renglón.
         self._env.filters["compact_json"] = compact_json
+        self._env.filters["oneline"] = oneline
         # Clave por (scope, name). El scope es el nombre del agente dueño del template,
         # o None para los globales. Sin él, dos agentes con un template homónimo se
         # pisaban en silencio — inaceptable en un runtime que sirve a varios tenants.
