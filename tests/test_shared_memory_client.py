@@ -197,6 +197,7 @@ async def test_missing_key_raises_before_request(monkeypatch):
         await c.list_types()
     assert ei.value.code == "memory.missing_api_key"
     assert "SHOCKFRONT_KEY" in str(ei.value)
+    assert ei.value.status is None
     assert c._get_client().timeout == httpx.Timeout(3.0)
     assert c.endpoint == BASE
     await c.aclose()

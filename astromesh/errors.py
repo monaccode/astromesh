@@ -115,6 +115,13 @@ class SharedMemoryError(RuntimeError):
             self.__cause__ = cause
 
 
+class _Unset:
+    """Marks a ``status`` argument that was not passed (an explicit ``None`` is honored)."""
+
+
+_UNSET = _Unset()
+
+
 class _CodedSharedMemoryError(SharedMemoryError):
     CODE: ClassVar[str] = ""
     STATUS: ClassVar[int | None] = None
@@ -124,13 +131,13 @@ class _CodedSharedMemoryError(SharedMemoryError):
         message: str,
         *,
         code: str | None = None,
-        status: int | None = None,
+        status: int | None | _Unset = _UNSET,
         cause: BaseException | None = None,
     ) -> None:
         super().__init__(
             message,
             code=code or self.CODE,
-            status=status if status is not None else self.STATUS,
+            status=self.STATUS if isinstance(status, _Unset) else status,
             cause=cause,
         )
 
@@ -160,7 +167,7 @@ class SharedMemoryRejectedError(_CodedSharedMemoryError):
         *,
         rule: str | None = None,
         code: str | None = None,
-        status: int | None = None,
+        status: int | None | _Unset = _UNSET,
         cause: BaseException | None = None,
     ) -> None:
         super().__init__(message, code=code, status=status, cause=cause)
@@ -200,7 +207,7 @@ class SharedMemoryUnavailableError(_CodedSharedMemoryError):
         *,
         code: str | None = None,
         reason: str | None = None,
-        status: int | None = None,
+        status: int | None | _Unset = _UNSET,
         cause: BaseException | None = None,
     ) -> None:
         super().__init__(message, code=code or reason, status=status, cause=cause)
