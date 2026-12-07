@@ -16,10 +16,13 @@ from astromesh.core.prompt_engine import PromptEngine
 
 
 def _block(group: str, heading: str) -> str:
-    # One group: nothing at all (not even the heading) when the list is empty.
+    # One group: nothing at all (not even the heading) when the list is empty. Text content
+    # prints as is; a `json` type's content (dict/list) prints as compact JSON with sorted
+    # keys (`compact_json`, registered by PromptEngine), never as a Python repr.
     return (
         f"{{% if shared_memory.{group} %}}{heading}\n"
-        f"{{% for m in shared_memory.{group} %}}- {{{{ m.content }}}}"
+        f"{{% for m in shared_memory.{group} %}}- "
+        "{{ m.content if m.content is string else m.content | compact_json }}"
         '{% if m.status == "quarantined" %} (pending review){% endif %}\n'
         "{% endfor %}\n{% endif %}"
     )

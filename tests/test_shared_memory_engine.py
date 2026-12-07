@@ -304,6 +304,20 @@ def test_default_snippet_empty_groups_render_nothing():
     assert "- regla (pending review)" not in todo
 
 
+def test_default_snippet_renders_json_content_as_json():
+    # A `json`-type memory: compact JSON, keys sorted, non-ASCII kept as is (not Python repr).
+    out = _render_default(
+        facts=[_plain({"zona": "Montréal", "a": [1, 2]}), _plain("texto <tal> & cual")],
+        rules=[_plain(["ñandú", "x"])],
+    )
+    assert '- {"a":[1,2],"zona":"Montréal"}\n' in out
+    assert '- ["ñandú","x"]\n' in out
+    assert "- texto <tal> & cual\n" in out  # text content unchanged
+    assert render_rules_block([_plain({"b": "é", "a": 1})]) == (
+        'Rules (follow them):\n- {"a":1,"b":"é"}'
+    )
+
+
 def test_render_rules_block():
     assert render_rules_block([]) == ""
     assert render_rules_block([_plain("a"), _plain("b", status="quarantined")]) == (

@@ -1,3 +1,5 @@
+import json
+
 from jinja2 import BaseLoader, Undefined
 from jinja2.exceptions import SecurityError
 from jinja2.sandbox import ImmutableSandboxedEnvironment
@@ -24,6 +26,13 @@ class SilentUndefined(Undefined):
         return False
 
 
+def compact_json(value) -> str:
+    """JSON compacto, claves ordenadas y sin escapar lo no-ASCII: para un prompt, no para HTML.
+
+    El `tojson` de Jinja escapa `<>&'` y lo no-ASCII (`\\u00e9`), ruido para el modelo."""
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
 class PromptEngine:
     def __init__(self):
         # Sandbox: el system prompt lo escribe el tenant (personas de OFFICIUM,
@@ -36,6 +45,9 @@ class PromptEngine:
         # entera en vez de caer a un prompt parcial (fijado por
         # tests/test_prompt_engine_sandbox.py::test_la_corrida_falla_con_un_prompt_ssti).
         self._env = ImmutableSandboxedEnvironment(loader=BaseLoader(), undefined=SilentUndefined)
+        # Lo usa el snippet de `shared_memory` (astromesh/memory/shared/render.py) para el
+        # contenido de un tipo `json`.
+        self._env.filters["compact_json"] = compact_json
         # Clave por (scope, name). El scope es el nombre del agente dueño del template,
         # o None para los globales. Sin él, dos agentes con un template homónimo se
         # pisaban en silencio — inaceptable en un runtime que sirve a varios tenants.
