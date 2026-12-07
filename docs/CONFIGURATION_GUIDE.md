@@ -356,6 +356,15 @@ El prefijo es estable mientras el historial entra con margen en el presupuesto: 
 
 No iteres `memory.conversation` en `prompts.context`: el historial ya viaja como mensajes y el modelo lo vería dos veces (además, el contexto se renderiza antes de recortar el historial y vería el historial completo).
 
+### Memory compartida (`memory.shared`)
+
+Sección opcional que conecta al agente con una memoria compartida por todas sus instancias y
+gobernada en Shockfront (`source: shockfront`). Se combina con los demás backends. El agente
+lee por nivel (`rules`, `facts`, `knowledge`, `preferences`, `episodes`) en la variable de
+prompt `shared_memory`, y con `remember_tool: true` puede escribir. Claves, identidad del
+sujeto, snippet recomendado y `on_unavailable`: ver
+`docs-site/src/content/docs/configuration/shared-memory.md` (Shared Memory (Shockfront)).
+
 ### Memory Strategies
 
 | Strategy | Description | Use When |

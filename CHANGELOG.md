@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `memory.shared` en el schema del agente (`vscode-extension/schemas/agent.schema.json`, igual
+  que el parser; `extract` queda fuera) y su página de documentación (Shared Memory (Shockfront)),
+  con un test que exige que cite `DEFAULT_SNIPPET` tal cual. `remember` responde
+  `rejected: <código>` cuando Shockfront rechaza sin nombrar una regla (antes `rejected: None`).
 - Sección opcional `memory.shared` (`source: shockfront`) en el YAML del agente, con validación
   estricta de claves (`astromesh.memory.shared.config.parse_shared_config`). Errores tipados
   `SharedMemory*` en `astromesh.errors`, uno por código de `/memory/v1`. Cliente async de

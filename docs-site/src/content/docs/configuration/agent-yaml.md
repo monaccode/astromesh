@@ -188,6 +188,12 @@ spec:
     episodic:                       # Optional; one event per run
       backend: postgres
       connection: {url: postgresql://user:pass@localhost:5432/astromesh}
+    shared:                         # Optional; memory shared by every instance, governed in Shockfront
+      source: shockfront            # see Shared Memory (Shockfront)
+      subject_from: user_id         # key of the run's `context`
+      read: [{type: preferencia-cliente, top_k: 5}]
+      remember_tool: true
+      on_unavailable: open          # open (default) | closed
 
   # --- Guardrails ---
   guardrails:
@@ -483,6 +489,7 @@ Entries run in order, after RAG and before the prompt is rendered, through
 | `conversational.strategy` | No | History management strategy. See the strategies table below. |
 | `conversational.max_turns` | No | Number of turns read back per run. With `summary`, turns beyond it are folded into the summary. |
 | `conversational.ttl` | No | Time-to-live in seconds. Default `259200` (72h). |
+| `shared` | No | Memory shared by every instance and governed in Shockfront (`source: shockfront`). See [Shared Memory](/astromesh/configuration/shared-memory/). |
 
 :::note[Semantic and episodic memory]
 Both are built from the manifest (since core 0.71.0).

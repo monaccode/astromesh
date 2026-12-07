@@ -98,7 +98,7 @@ class RememberTool:
         try:
             return await self._remember(_run_context or {}, arguments)
         except SharedMemoryRejectedError as exc:
-            return {"result": f"rejected: {exc.rule}"}
+            return {"result": f"rejected: {exc.rule or exc.code}"}
         except SharedMemoryError as exc:
             return {"error": f"{exc.code}: {exc}"}
         except Exception as exc:  # noqa: BLE001  (a write never fails the run)

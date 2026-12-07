@@ -391,6 +391,17 @@ async def test_remember_rejected_and_other_errors(on_unavailable):
         assert out["error"].startswith("memory.unavailable: ")
 
 
+async def test_remember_rejected_without_a_rule_names_the_code_never_none():
+    shared = _shared()
+    args = {"type": "preferencia-cliente", "content": "x", "key": "k"}
+    with respx.mock(assert_all_called=False) as m:
+        m.get(f"{BASE}/types").mock(return_value=_types_response(*TYPES))
+        m.post(f"{BASE}/write").mock(return_value=_error(422, "memory.rejected", "no"))
+        out = await _call(shared, args)
+    assert out == {"result": "rejected: memory.rejected"}
+    assert "None" not in out["result"]
+
+
 async def test_remember_unexpected_exception_never_escapes(caplog):
     shared = _shared()
 
