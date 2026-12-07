@@ -131,7 +131,7 @@ class _CodedSharedMemoryError(SharedMemoryError):
         message: str,
         *,
         code: str | None = None,
-        status: int | None | _Unset = _UNSET,
+        status: int | _Unset | None = _UNSET,
         cause: BaseException | None = None,
     ) -> None:
         super().__init__(
@@ -167,7 +167,7 @@ class SharedMemoryRejectedError(_CodedSharedMemoryError):
         *,
         rule: str | None = None,
         code: str | None = None,
-        status: int | None | _Unset = _UNSET,
+        status: int | _Unset | None = _UNSET,
         cause: BaseException | None = None,
     ) -> None:
         super().__init__(message, code=code, status=status, cause=cause)
@@ -207,7 +207,7 @@ class SharedMemoryUnavailableError(_CodedSharedMemoryError):
         *,
         code: str | None = None,
         reason: str | None = None,
-        status: int | None | _Unset = _UNSET,
+        status: int | _Unset | None = _UNSET,
         cause: BaseException | None = None,
     ) -> None:
         super().__init__(message, code=code or reason, status=status, cause=cause)
