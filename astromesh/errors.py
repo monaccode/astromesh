@@ -94,6 +94,122 @@ class ProviderOverrideNotAllowed(Exception):
         return {"error": self.code, "message": str(self)}
 
 
+class SharedMemoryError(RuntimeError):
+    """Base of the errors of Shockfront's shared memory (``/memory/v1``).
+
+    Inherits from `RuntimeError`, not `ValueError`: the run route maps `ValueError` to 404 and
+    these errors must never land there. It is not a `ModelProviderError` either."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str,
+        status: int | None = None,
+        cause: BaseException | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status = status
+        if cause is not None:
+            self.__cause__ = cause
+
+
+class _CodedSharedMemoryError(SharedMemoryError):
+    CODE: ClassVar[str] = ""
+    STATUS: ClassVar[int | None] = None
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        status: int | None = None,
+        cause: BaseException | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code=code or self.CODE,
+            status=status if status is not None else self.STATUS,
+            cause=cause,
+        )
+
+
+class SharedMemoryUnknownTypeError(_CodedSharedMemoryError):
+    CODE = "memory.unknown_type"
+    STATUS = 404
+
+
+class SharedMemoryNotGrantedError(_CodedSharedMemoryError):
+    CODE = "memory.not_granted"
+    STATUS = 403
+
+
+class SharedMemoryInvalidContentError(_CodedSharedMemoryError):
+    CODE = "memory.invalid_content"
+    STATUS = 400
+
+
+class SharedMemoryRejectedError(_CodedSharedMemoryError):
+    CODE = "memory.rejected"
+    STATUS = 422
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        rule: str | None = None,
+        code: str | None = None,
+        status: int | None = None,
+        cause: BaseException | None = None,
+    ) -> None:
+        super().__init__(message, code=code, status=status, cause=cause)
+        self.rule = rule
+
+
+class SharedMemoryQuotaError(_CodedSharedMemoryError):
+    CODE = "memory.quota_exceeded"
+    STATUS = 429
+
+
+class SharedMemoryNotFoundError(_CodedSharedMemoryError):
+    CODE = "memory.not_found"
+    STATUS = 404
+
+
+class SharedMemoryAuthError(_CodedSharedMemoryError):
+    """401 ``edge.unauthorized``, or ``memory.missing_api_key`` before any request is made."""
+
+    CODE = "edge.unauthorized"
+    STATUS = 401
+
+
+class SharedMemoryUnavailableError(_CodedSharedMemoryError):
+    """Shockfront memory could not be reached or answered badly.
+
+    This is what ``on_unavailable: closed`` raises, and the API answers it with 503. ``reason``
+    is the underlying code (``memory.unavailable``, ``memory.timeout``, ``memory.transport``,
+    ``memory.bad_response`` or an unknown 5xx); it equals ``code`` when raised by the client."""
+
+    CODE = "memory.unavailable"
+    STATUS = 503
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        reason: str | None = None,
+        status: int | None = None,
+        cause: BaseException | None = None,
+    ) -> None:
+        super().__init__(message, code=code or reason, status=status, cause=cause)
+        self.reason = reason or self.code
+
+    def payload(self) -> dict:
+        return {"error": "shared_memory_unavailable", "message": str(self), "reason": self.reason}
+
+
 def explain_no_eligible_providers(registered_provider_names: list[str]) -> ModelProviderError:
     """All registered providers were skipped (e.g. circuit open, capability filter)."""
     reg = ", ".join(registered_provider_names) if registered_provider_names else "(none)"
