@@ -113,9 +113,28 @@ class SearchResult:
         return tuple(i for g in GROUPS for i in getattr(self, g))
 
 
+def _is_int(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _is_num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def _parse_item(i: Any) -> SharedItem:
     if not isinstance(i, dict) or any(f not in i for f in _ITEM_FIELDS):
         raise KeyError("item")
+    strs = ("id", "type", "class", "status", "source", "created_at")
+    ok = (
+        all(isinstance(i[f], str) for f in strs)
+        and _is_int(i["version"])
+        and _is_int(i["confirmations"])
+        and _is_num(i["confidence"])
+        and (i.get("score") is None or _is_num(i["score"]))
+        and isinstance(i["content"], (str, dict, list))
+    )
+    if not ok:
+        raise TypeError("item")
     return SharedItem(
         id=i["id"],
         type=i["type"],
@@ -292,7 +311,11 @@ class ShockfrontMemoryClient:
         )
         try:
             conflicts = data.get("conflicts_with")
-            if conflicts is not None and not isinstance(conflicts, dict):
+            if conflicts is not None and not (
+                isinstance(conflicts, dict)
+                and isinstance(conflicts.get("id"), str)
+                and _is_int(conflicts.get("version"))
+            ):
                 raise TypeError("conflicts_with")
             return WriteResult(
                 id=data["id"],

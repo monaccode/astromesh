@@ -277,6 +277,13 @@ async def test_search_grouped_and_strict():
         {**good, "facts": "nope"},
         _grouped(facts=[no_conf]),
         _grouped(facts=[no_class]),
+        _grouped(facts=["not-a-dict"]),
+        _grouped(facts=[_item("f1", version="1")]),
+        _grouped(facts=[_item("f1", confirmations=True)]),
+        _grouped(facts=[_item("f1", confidence="0.6")]),
+        _grouped(facts=[_item("f1", score="high")]),
+        _grouped(facts=[_item("f1", source=3)]),
+        _grouped(facts=[_item("f1", content=5)]),
     ]
     for bad in bad_bodies:
         route.respond(200, json=bad)
@@ -334,4 +341,25 @@ async def test_types_class_required_and_rules_only_search():
     assert res.items == ()
     await c.search(types=[])
     assert json.loads(s.calls.last.request.content) == {"types": []}
+    await c.aclose()
+
+
+@respx.mock
+async def test_write_bad_conflicts_with_is_bad_response():
+    route = respx.post(f"{BASE}/write")
+    c = _client()
+    for bad in ({"version": 2}, {"id": "d0", "version": "2"}, "d0"):
+        route.respond(
+            200,
+            json={
+                "id": "d1",
+                "version": 3,
+                "status": "quarantined",
+                "findings": [],
+                "conflicts_with": bad,
+            },
+        )
+        with pytest.raises(SharedMemoryUnavailableError) as ei:
+            await c.write(type="t", content="x")
+        assert ei.value.reason == "memory.bad_response"
     await c.aclose()
