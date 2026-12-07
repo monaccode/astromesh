@@ -15,6 +15,9 @@ from pathlib import Path
 
 from astromesh.core.memory import ConversationBackend, EpisodicBackend, SemanticBackend
 from astromesh.errors import AgentConfigError
+from astromesh.memory.shared.config import parse_shared_config
+from astromesh.memory.shared.service import SharedMemory
+from astromesh.memory.shared.shockfront import ShockfrontMemoryClient
 
 logger = logging.getLogger(__name__)
 
@@ -172,3 +175,14 @@ def build_episodic_backend(cfg: dict | None) -> EpisodicBackend | None:
         raise AgentConfigError("memory.episodic.backend 'postgres' necesita `connection.url`")
     cls = _clase("episodic", backend, "pg_episodic", "PGEpisodicBackend", "postgres")
     return cls(dsn=url)
+
+
+def build_shared_memory(agent_name: str, raw: object) -> SharedMemory | None:
+    """Build the agent's `SharedMemory` from `spec.memory.shared`; None when it is absent."""
+    config = parse_shared_config(agent_name, raw)
+    if config is None:
+        return None
+    client = ShockfrontMemoryClient(
+        endpoint=config.endpoint, api_key_env=config.api_key_env, timeout=config.timeout
+    )
+    return SharedMemory(agent_name, config, client)

@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Búsqueda agrupada por nivel (`rules`, `facts`, `knowledge`, `preferences`, `episodes`) con
   `confidence`/`source`/`confirmations` por ítem, escritura con estado `reinforced`, y la clave
   `memory.shared.extract` reservada (error "available in a later release").
+  Lectura de `memory.shared` en `MemoryManager.build_context` (`SharedMemory`): una búsqueda por
+  entrada de `read`, resultado agrupado por nivel (`context["shared"]`) y sin reglas repetidas,
+  sujeto con hash `h1:`/`s1:`, y `on_unavailable` `open` (con 30 s de pausa tras una caída) o
+  `closed` (`SharedMemoryUnavailableError`).
 
 ### Fixed
 
