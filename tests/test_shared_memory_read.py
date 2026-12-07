@@ -314,6 +314,54 @@ async def test_not_granted_warns_naming_types_and_has_no_cooldown(caplog):
     assert search.call_count == 2
 
 
+async def test_unreadable_warning_names_only_not_granted_or_unknown_entries(caplog):
+    # The first failure is a 503: the old code only looked at that one and either warned about
+    # every failed type or (as here) about none. Only the entries whose own code is
+    # not_granted / unknown_type are named.
+    def by_type(request):
+        t = json.loads(request.content)["types"][0]
+        if t == "caido":
+            return _err("memory.unavailable", 503)
+        if t == "vedado":
+            return _err("memory.not_granted", 403)
+        if t == "inexistente":
+            return _err("memory.unknown_type", 404)
+        return _grouped()
+
+    sm = _shared(read=(("caido", 2), ("vedado", 2), ("inexistente", 2), ("sano", 2)))
+    with respx.mock() as m:
+        m.post(f"{BASE}/search").mock(side_effect=by_type)
+        with caplog.at_level(logging.WARNING):
+            assert await sm.read(query="hola", session="s1", subject=None) == empty_shared()
+    unreadable = [r.getMessage() for r in caplog.records if "not readable" in r.getMessage()]
+    assert len(unreadable) == 1
+    assert "vedado" in unreadable[0]
+    assert "inexistente" in unreadable[0]
+    assert "caido" not in unreadable[0]
+    assert "sano" not in unreadable[0]
+
+
+async def test_unavailable_failure_never_warns_unreadable(caplog):
+    sm = _shared(read=(("caido", 2),), clock=Clock())
+    with respx.mock() as m:
+        m.post(f"{BASE}/search").mock(return_value=_err("memory.unavailable", 503))
+        with caplog.at_level(logging.WARNING):
+            await sm.read(query="hola", session="s1", subject=None)
+    assert "not readable" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.DecodingError("garbled"), httpx.TooManyRedirects("loop")],
+    ids=["decoding", "redirects"],
+)
+async def test_open_mode_survives_any_httpx_error(failure):
+    sm = _shared(read=(("b-tipo", 2),))
+    with respx.mock() as m:
+        m.post(f"{BASE}/search").mock(side_effect=failure)
+        assert await sm.read(query="hola", session="s1", subject=None) == empty_shared()
+
+
 @pytest.mark.parametrize(
     ("failure", "reason"),
     [

@@ -261,6 +261,14 @@ class ShockfrontMemoryClient:
                 code="memory.transport",
                 cause=exc,
             ) from exc
+        except httpx.HTTPError as exc:
+            # Anything else httpx raises (a body that does not decode, too many redirects...):
+            # still "unavailable", so `on_unavailable: open` never breaks a run.
+            raise SharedMemoryUnavailableError(
+                f"Shockfront memory answered unusably ({type(exc).__name__})",
+                code="memory.bad_response",
+                cause=exc,
+            ) from exc
         if resp.status_code >= 400:
             _raise_for_error(resp)
         try:

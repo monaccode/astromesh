@@ -200,6 +200,23 @@ async def test_garbage_timeout_transport_are_unavailable():
     await c.aclose()
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.DecodingError("garbled"), httpx.TooManyRedirects("loop")],
+    ids=["decoding", "redirects"],
+)
+@respx.mock
+async def test_any_other_httpx_error_is_unavailable(failure):
+    c = _client()
+    respx.post(f"{BASE}/search").mock(side_effect=failure)
+    with pytest.raises(SharedMemoryUnavailableError) as ei:
+        await c.search(query="q", types=["t"])
+    assert ei.value.reason == "memory.bad_response"
+    assert ei.value.__cause__ is failure
+    assert KEY not in str(ei.value)
+    await c.aclose()
+
+
 @respx.mock
 async def test_missing_key_raises_before_request(monkeypatch):
     monkeypatch.delenv("SHOCKFRONT_KEY", raising=False)

@@ -165,8 +165,12 @@ class SharedMemory:
     def _in_cooldown(self, now: float) -> bool:
         return self._down_until is not None and now < self._down_until
 
-    def _fail(self, exc: SharedMemoryError, types: list[str]) -> dict[str, list[dict]]:
-        """Apply ``on_unavailable``: raise (closed) or warn and return nothing (open)."""
+    def _fail(self, exc: SharedMemoryError, unreadable: list[str]) -> dict[str, list[dict]]:
+        """Apply ``on_unavailable``: raise (closed) or warn and return nothing (open).
+
+        ``unreadable`` names only the types whose own failure was ``not_granted`` /
+        ``unknown_type``; a type that failed for another reason is never reported as
+        unreadable."""
         if self.config.on_unavailable == "closed":
             raise SharedMemoryUnavailableError(
                 f"Shockfront shared memory unavailable for agent {self.agent_name!r}: {exc.code}",
@@ -179,15 +183,14 @@ class SharedMemory:
             self.agent_name,
             exc.code,
         )
-        if exc.code in _UNREADABLE_CODES:
-            new = [t for t in types if t not in self._unreadable_warned]
-            self._unreadable_warned.update(new)
-            if new:
-                logger.warning(
-                    "agent %s: shared memory types not readable with this key: %s",
-                    self.agent_name,
-                    ", ".join(new),
-                )
+        new = [t for t in unreadable if t not in self._unreadable_warned]
+        self._unreadable_warned.update(new)
+        if new:
+            logger.warning(
+                "agent %s: shared memory types not readable with this key: %s",
+                self.agent_name,
+                ", ".join(new),
+            )
         if isinstance(exc, (SharedMemoryUnavailableError, SharedMemoryAuthError)):
             self._down_until = self._clock() + UNAVAILABLE_COOLDOWN_S
         return empty_shared()
@@ -249,7 +252,8 @@ class SharedMemory:
                 (e, o) for e, o in zip(entries, outcomes, strict=True) if isinstance(o, Exception)
             ]
             if failed:
-                return self._fail(failed[0][1], [e.type for e, _ in failed])
+                unreadable = [e.type for e, o in failed if o.code in _UNREADABLE_CODES]
+                return self._fail(failed[0][1], unreadable)
             return self._merge([o for o in outcomes if isinstance(o, SearchResult)])
 
         # Empty `read` (M10.15): rules only, when the key can read a rule type.

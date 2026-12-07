@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entrada de `read`, resultado agrupado por nivel (`context["shared"]`) y sin reglas repetidas,
   sujeto con hash `h1:`/`s1:`, y `on_unavailable` `open` (con 30 s de pausa tras una caída) o
   `closed` (`SharedMemoryUnavailableError`).
+  Variable `shared_memory` en los prompts, agrupada por nivel (`rules`, `facts`, `knowledge`,
+  `preferences`, `episodes`; sólo en agentes con `memory.shared`, y el llamador no puede
+  pisarla), con un snippet por defecto (`astromesh.memory.shared.render.DEFAULT_SNIPPET`) que
+  marca lo pendiente de revisión; las reglas siempre llegan al contexto del turno aunque la
+  plantilla no las pida (nunca al system prompt, así el caché no cambia). Con `closed` la corrida
+  falla con `SharedMemoryUnavailableError` y `/v1/agents/{name}/run` responde 503
+  `shared_memory_unavailable` (con `reason`); el WebSocket manda el mismo `error`. Los clientes de
+  la memoria compartida se cierran al apagar y al reemplazar un agente. Cualquier error de httpx
+  cuenta como memoria no disponible, así `open` nunca rompe una corrida.
 
 ### Fixed
 
