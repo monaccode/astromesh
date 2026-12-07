@@ -17,6 +17,7 @@ from astromesh.errors import (
     SharedMemoryUnknownTypeError,
 )
 from astromesh.memory.shared.shockfront import (
+    GROUPS,
     ShockfrontMemoryClient,
     session_wire,
     subject_wire,
@@ -53,9 +54,35 @@ def _row(name, **kw):
         "write": True,
         "delete": False,
         "origin": "agent",
+        "class": "fact",
     }
     row.update(kw)
     return row
+
+
+def _item(id_, cls="fact", score=0.5, **kw):
+    item = {
+        "id": id_,
+        "type": "t",
+        "class": cls,
+        "version": 1,
+        "status": "active",
+        "content": "hola",
+        "score": score,
+        "confidence": 0.6,
+        "source": "agent",
+        "confirmations": 0,
+        "created_at": "2026-12-07T00:00:00Z",
+    }
+    item.update(kw)
+    return item
+
+
+def _grouped(**groups):
+    body = {g: [] for g in GROUPS}
+    body.update(groups)
+    body["trace_id"] = "t1"
+    return body
 
 
 @respx.mock
@@ -87,23 +114,7 @@ async def test_write_and_search_bodies():
     w = respx.post(f"{BASE}/write").respond(
         200, json={"id": "mem_1", "version": 2, "status": "active", "findings": ["pii"], "x": 1}
     )
-    s = respx.post(f"{BASE}/search").respond(
-        200,
-        json={
-            "items": [
-                {
-                    "id": "mem_1",
-                    "type": "t",
-                    "version": 1,
-                    "status": "active",
-                    "content": "hola",
-                    "score": None,
-                    "created_at": "2026-12-07T00:00:00Z",
-                }
-            ],
-            "trace_id": "mtr_1",
-        },
-    )
+    s = respx.post(f"{BASE}/search").respond(200, json=_grouped(facts=[_item("mem_1")]))
     c = _client()
     res = await c.write(type="t", content="prefiere email", key="canal", subject="s1:ab")
     assert set(json.loads(w.calls.last.request.content)) == {"type", "content", "key", "subject"}
@@ -116,8 +127,8 @@ async def test_write_and_search_bodies():
         "subject",
         "top_k",
     }
-    assert sr.trace_id == "mtr_1"
-    assert sr.items[0].score is None
+    assert sr.trace_id == "t1"
+    assert sr.items[0].id == "mem_1"
     await c.aclose()
     await c.aclose()  # idempotent
 
@@ -228,3 +239,99 @@ def test_session_wire():
         re.fullmatch(r"[A-Za-z0-9:._-]{1,128}", session_wire(s))
         for s in ["whatsapp:+54", "a" * 500, "ñandú"]
     )
+
+
+@respx.mock
+async def test_search_grouped_and_strict():
+    route = respx.post(f"{BASE}/search")
+    route.respond(
+        200,
+        json=_grouped(
+            rules=[_item("r1", "rule", None)],
+            facts=[_item("f1")],
+            preferences=[_item("p1", "preference", 0.4)],
+            episodes=[_item("e1", "episode", None), _item("e2", "episode", None)],
+        ),
+    )
+    c = _client()
+    res = await c.search(query="q", types=["t"])
+    assert res.rules[0].item_class == "rule"
+    assert res.rules[0].score is None
+    assert res.facts[0].confidence == 0.6
+    assert res.facts[0].source == "agent"
+    assert res.facts[0].confirmations == 0
+    assert [i.id for i in res.episodes] == ["e1", "e2"]
+    assert [i.id for i in res.items] == ["r1", "f1", "p1", "e1", "e2"]
+    assert res.knowledge == ()
+    assert res.trace_id == "t1"
+
+    good = _grouped(facts=[_item("f1")])
+    no_conf = _item("f1")
+    del no_conf["confidence"]
+    no_class = _item("f1")
+    del no_class["class"]
+    missing_group = {k: v for k, v in good.items() if k != "knowledge"}
+    bad_bodies = [
+        {"items": [], "trace_id": "t"},
+        missing_group,
+        {**good, "facts": "nope"},
+        _grouped(facts=[no_conf]),
+        _grouped(facts=[no_class]),
+    ]
+    for bad in bad_bodies:
+        route.respond(200, json=bad)
+        with pytest.raises(SharedMemoryUnavailableError) as ei:
+            await c.search(query="q", types=["t"])
+        assert ei.value.reason == "memory.bad_response"
+    await c.aclose()
+
+
+@respx.mock
+async def test_write_reinforced_and_conflict():
+    route = respx.post(f"{BASE}/write")
+    c = _client()
+    route.respond(200, json={"id": "d1", "version": 3, "status": "reinforced", "findings": []})
+    res = await c.write(type="t", content="x")
+    assert res.status == "reinforced"
+    assert res.conflicts_with is None
+    assert (res.id, res.version) == ("d1", 3)
+
+    route.respond(
+        200,
+        json={
+            "id": "d1",
+            "version": 3,
+            "status": "quarantined",
+            "findings": [],
+            "conflicts_with": {"id": "d0", "version": 2},
+        },
+    )
+    res = await c.write(type="t", content="x")
+    assert res.conflicts_with == {"id": "d0", "version": 2}
+
+    route.respond(200, json={"id": "d1", "version": 3, "status": "nuevo-estado", "findings": []})
+    res = await c.write(type="t", content="x")
+    assert res.status == "nuevo-estado"
+    await c.aclose()
+
+
+@respx.mock
+async def test_types_class_required_and_rules_only_search():
+    respx.get(f"{BASE}/types").respond(200, json={"types": [_row("p", **{"class": "preference"})]})
+    c = _client()
+    assert (await c.list_types())[0].type_class == "preference"
+
+    row = _row("p")
+    del row["class"]
+    respx.get(f"{BASE}/types").respond(200, json={"types": [row]})
+    with pytest.raises(SharedMemoryUnavailableError) as ei:
+        await c.list_types()
+    assert ei.value.reason == "memory.bad_response"
+
+    s = respx.post(f"{BASE}/search").respond(200, json=_grouped())
+    res = await c.search(query="hola", types=[])
+    assert json.loads(s.calls.last.request.content) == {"query": "hola", "types": []}
+    assert res.items == ()
+    await c.search(types=[])
+    assert json.loads(s.calls.last.request.content) == {"types": []}
+    await c.aclose()

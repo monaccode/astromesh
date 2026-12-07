@@ -26,6 +26,7 @@ SHARED_KEYS = frozenset(
         "timeout",
     }
 )
+RESERVED_KEYS = frozenset({"extract"})
 READ_ENTRY_KEYS = frozenset({"type", "top_k"})
 TYPE_NAME_RE = r"^[a-z0-9][a-z0-9-]{0,62}$"
 MAX_READ_ENTRIES = 8
@@ -115,6 +116,10 @@ def parse_shared_config(agent_name: str, raw: object) -> SharedMemoryConfig | No
     a = agent_name
     if not isinstance(raw, dict):
         raise AgentConfigError(f"agent {a}: memory.shared must be a mapping")
+    if any(k in raw for k in RESERVED_KEYS):
+        raise AgentConfigError(
+            f"agent {a}: memory.shared.extract is reserved: available in a later release"
+        )
     unknown = sorted(str(k) for k in raw if k not in SHARED_KEYS)
     if unknown:
         raise AgentConfigError(

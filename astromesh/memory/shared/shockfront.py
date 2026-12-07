@@ -44,6 +44,21 @@ _CODE_CLASSES: dict[str, type[SharedMemoryError]] = {
 }
 
 
+GROUPS = ("rules", "facts", "knowledge", "preferences", "episodes")
+_ITEM_FIELDS = (
+    "id",
+    "type",
+    "class",
+    "version",
+    "status",
+    "content",
+    "created_at",
+    "confidence",
+    "source",
+    "confirmations",
+)
+
+
 @dataclass(frozen=True)
 class MemoryTypeInfo:
     name: str
@@ -54,6 +69,7 @@ class MemoryTypeInfo:
     read: bool
     write: bool
     delete: bool
+    type_class: str
     max_chars: int | None = None
     schema: dict | None = None
 
@@ -62,25 +78,57 @@ class MemoryTypeInfo:
 class WriteResult:
     id: str
     version: int
-    status: str
+    status: str  # active | quarantined | reinforced; unknown values pass through
     findings: tuple[str, ...]
+    conflicts_with: dict | None = None
 
 
 @dataclass(frozen=True)
 class SharedItem:
     id: str
     type: str
+    item_class: str
     version: int
     status: str
     content: Any
     score: float | None
+    confidence: float
+    source: str
+    confirmations: int
     created_at: str
 
 
 @dataclass(frozen=True)
 class SearchResult:
-    items: tuple[SharedItem, ...]
+    rules: tuple[SharedItem, ...]
+    facts: tuple[SharedItem, ...]
+    knowledge: tuple[SharedItem, ...]
+    preferences: tuple[SharedItem, ...]
+    episodes: tuple[SharedItem, ...]
     trace_id: str
+
+    @property
+    def items(self) -> tuple[SharedItem, ...]:
+        """All items, in level order."""
+        return tuple(i for g in GROUPS for i in getattr(self, g))
+
+
+def _parse_item(i: Any) -> SharedItem:
+    if not isinstance(i, dict) or any(f not in i for f in _ITEM_FIELDS):
+        raise KeyError("item")
+    return SharedItem(
+        id=i["id"],
+        type=i["type"],
+        item_class=i["class"],
+        version=i["version"],
+        status=i["status"],
+        content=i["content"],
+        score=i.get("score"),
+        confidence=i["confidence"],
+        source=i["source"],
+        confirmations=i["confirmations"],
+        created_at=i["created_at"],
+    )
 
 
 def subject_wire(raw: str, *, agent_name: str, hmac_key: str | None) -> str:
@@ -214,6 +262,7 @@ class ShockfrontMemoryClient:
                     read=bool(t["read"]),
                     write=bool(t["write"]),
                     delete=bool(t["delete"]),
+                    type_class=t["class"],
                     max_chars=t.get("max_chars"),
                     schema=t.get("schema"),
                 )
@@ -242,11 +291,15 @@ class ShockfrontMemoryClient:
             "POST", "/write", {k: v for k, v in body.items() if v is not None}
         )
         try:
+            conflicts = data.get("conflicts_with")
+            if conflicts is not None and not isinstance(conflicts, dict):
+                raise TypeError("conflicts_with")
             return WriteResult(
                 id=data["id"],
                 version=data["version"],
                 status=data["status"],
                 findings=tuple(data.get("findings") or ()),
+                conflicts_with=conflicts,
             )
         except (KeyError, TypeError, AttributeError) as exc:
             raise _bad_response("write result", exc) from exc
@@ -254,7 +307,7 @@ class ShockfrontMemoryClient:
     async def search(
         self,
         *,
-        query: str,
+        query: str | None = None,
         types: Sequence[str],
         session: str | None = None,
         subject: str | None = None,
@@ -271,18 +324,11 @@ class ShockfrontMemoryClient:
             "POST", "/search", {k: v for k, v in body.items() if v is not None}
         )
         try:
-            items = tuple(
-                SharedItem(
-                    id=i["id"],
-                    type=i["type"],
-                    version=i["version"],
-                    status=i["status"],
-                    content=i["content"],
-                    score=i.get("score"),
-                    created_at=i["created_at"],
-                )
-                for i in data["items"]
-            )
-            return SearchResult(items=items, trace_id=data["trace_id"])
+            groups = {}
+            for g in GROUPS:
+                if not isinstance(data[g], list):
+                    raise TypeError(g)
+                groups[g] = tuple(_parse_item(i) for i in data[g])
+            return SearchResult(**groups, trace_id=data["trace_id"])
         except (KeyError, TypeError, AttributeError) as exc:
             raise _bad_response("search result", exc) from exc

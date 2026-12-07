@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   estricta de claves (`astromesh.memory.shared.config.parse_shared_config`). Errores tipados
   `SharedMemory*` en `astromesh.errors`, uno por código de `/memory/v1`. Cliente async de
   `/memory/v1` (`ShockfrontMemoryClient`, `subject_wire`, `session_wire`).
+  Búsqueda agrupada por nivel (`rules`, `facts`, `knowledge`, `preferences`, `episodes`) con
+  `confidence`/`source`/`confirmations` por ítem, escritura con estado `reinforced`, y la clave
+  `memory.shared.extract` reservada (error "available in a later release").
 
 ### Fixed
 

@@ -16,7 +16,7 @@ from astromesh.errors import (
     SharedMemoryUnavailableError,
     SharedMemoryUnknownTypeError,
 )
-from astromesh.memory.shared.config import SharedReadEntry, parse_shared_config
+from astromesh.memory.shared.config import SHARED_KEYS, SharedReadEntry, parse_shared_config
 
 
 def test_errors_hierarchy_and_payload():
@@ -142,3 +142,16 @@ def test_nothing_to_do_warns(caplog):
         c = parse_shared_config("soporte", {"source": "shockfront"})
     assert c is not None
     assert any(r.levelno == logging.WARNING and "soporte" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize(
+    "extra", [{"extract": {"types": ["a"]}}, {"extract": None}, {"extract": {}}]
+)
+def test_extract_reserved(extra):
+    with pytest.raises(AgentConfigError, match="available in a later release") as ei:
+        parse_shared_config("soporte", {"source": "shockfront", **extra})
+    assert "extract" in str(ei.value)
+    assert "soporte" in str(ei.value)
+    with pytest.raises(AgentConfigError, match="extract"):
+        parse_shared_config("soporte", {"source": "shockfront", "extract": {}, "nope": 1})
+    assert "extract" not in SHARED_KEYS
