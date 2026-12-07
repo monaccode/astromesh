@@ -1441,6 +1441,25 @@ class AgentRuntime:
             from astromesh.knowledge.tools import register_bundle_tools
 
             register_bundle_tools(tools, bundle)
+        if shared is not None and shared.config.remember_tool:
+            from astromesh.memory.shared.remember import REMEMBER_TOOL_NAME, RememberTool
+
+            if REMEMBER_TOOL_NAME in tools._tools:
+                existente = tools._tools[REMEMBER_TOOL_NAME]
+                raise AgentConfigError(
+                    f"agent {metadata['name']!r}: memory.shared.remember_tool registers the "
+                    f"built-in tool {REMEMBER_TOOL_NAME!r}, but the agent already has a tool "
+                    f"of that name (type {existente.tool_type.value}); rename it"
+                )
+            # Oculta hasta que la corrida lea `GET /types` y haya algo escribible
+            # (`ToolRegistry.preparar`): `_build_agent` es sincrono y no depende del edge.
+            tools.register_internal(
+                name=REMEMBER_TOOL_NAME,
+                handler=RememberTool(shared),
+                description="",
+                parameters={"type": "object", "properties": {}},
+                hidden=True,
+            )
         # El chequeo de adentro sólo ve lo registrado ANTES de la `api`/`mcp`;
         # una tool declarada DESPUÉS con el mismo nombre la pisa sin avisar
         # (`core/tools.py:91-92`). Este repaso cubre ese orden.
@@ -2485,6 +2504,12 @@ class Agent:
                             "trace_id": tracing.trace_id,
                             **uso_hijos,
                             CLAVE_META_TOOL: meta_tool,
+                            # Sólo `remember` los lee (memory.shared).
+                            **(
+                                {"memory_session": mem_session, "shared_subject": shared_subject}
+                                if shared
+                                else {}
+                            ),
                         },
                     )
                     for clave_meta, valor_meta in meta_tool.items():

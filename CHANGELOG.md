@@ -33,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `shared_memory_unavailable` (con `reason`); el WebSocket manda el mismo `error`. Los clientes de
   la memoria compartida se cierran al apagar y al reemplazar un agente. Cualquier error de httpx
   cuenta como memoria no disponible, así `open` nunca rompe una corrida.
+  Tool `remember` (con `memory.shared.remember_tool: true`) para que el agente escriba en la
+  memoria de Shockfront: su enum de tipos sale de los tipos escribibles de `GET /types`, que se
+  piden en el primer uso y se refrescan cada 5 minutos (si el pedido falla, la tool queda como
+  estaba y se reintenta a los 30 s; nunca rompe una corrida). Resultados `stored (active)`,
+  `stored (pending review)`, `stored (reinforced)` y `rejected: <regla>`; los errores vuelven
+  como observación, también con `on_unavailable: closed`. Un agente que ya tiene una tool
+  `remember` queda en `draft`, y `permissions` puede negarla. `ToolDefinition.hidden` registra una
+  tool sin ofrecerla ni ejecutarla. Una regla sólo se muestra como vigente con `status: active`;
+  cualquier otro estado va a "Proposed rules".
 
 ### Fixed
 

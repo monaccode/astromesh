@@ -72,3 +72,64 @@ def test_get_tool_schemas_filtered(registry):
     assert {"admin_tool", "public_tool"} <= set(names(None))
     assert names({"public_tool"}) == ["public_tool"]
     assert names(frozenset()) == []
+
+
+async def test_hidden_tool_has_no_schema_and_does_not_execute(registry):
+    calls = []
+
+    async def handler(**kwargs):
+        calls.append(kwargs)
+        return {"ok": True}
+
+    registry.register_internal(
+        name="x", handler=handler, description="d", parameters={}, hidden=True
+    )
+    assert registry.get_tool_schemas() == []
+    assert registry.get_tool_schemas({"x"}) == []
+    assert await registry.execute("x", {}) == {"error": "Tool 'x' not found"}
+    assert calls == []
+
+    registry._tools["x"].hidden = False
+    assert [s["function"]["name"] for s in registry.get_tool_schemas()] == ["x"]
+    assert await registry.execute("x", {}) == {"ok": True}
+    assert calls == [{}]
+
+
+class _PendingHandler:
+    def __init__(self, pendiente=True):
+        self.pendiente = pendiente
+        self.prepared = []
+
+    async def preparar_tool(self, tool):
+        self.prepared.append(tool.name)
+        tool.hidden = False
+
+    async def __call__(self, **kwargs):
+        return {}
+
+
+async def test_preparar_calls_pending_handlers_within_permitidas(registry):
+    dentro, fuera, lista = _PendingHandler(), _PendingHandler(), _PendingHandler(pendiente=False)
+    for name, handler in (("dentro", dentro), ("fuera", fuera), ("lista", lista)):
+        registry.register_internal(
+            name=name, handler=handler, description="", parameters={}, hidden=True
+        )
+    assert registry.necesita_preparar is True
+
+    await registry.preparar({"dentro", "lista"})
+
+    assert dentro.prepared == ["dentro"]
+    assert fuera.prepared == []
+    assert lista.prepared == []  # nothing pending: not asked
+    assert registry._tools["dentro"].hidden is False
+    assert registry._tools["fuera"].hidden is True
+
+
+async def test_necesita_preparar_is_false_without_pending_handlers(registry):
+    registry.register_internal(
+        name="double", handler=double_handler, description="d", parameters={}
+    )
+    registry.register_internal(
+        name="r", handler=_PendingHandler(pendiente=False), description="", parameters={}
+    )
+    assert registry.necesita_preparar is False

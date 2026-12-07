@@ -33,13 +33,14 @@ def _block(source: str, heading: str, *, mark_pending: bool = True) -> str:
     )
 
 
-# Rules in force are instructions; a quarantined rule (pending review, only visible to the
-# session that wrote it) is never listed among them.
+# Rules in force are instructions and only `active` ones are: a quarantined rule (pending
+# review, only visible to the session that wrote it) or one with a status this client does not
+# know is never listed among them (fail closed).
 RULES_SNIPPET = (
     "{% set rules_in_force = shared_memory.rules"
-    ' | rejectattr("status", "equalto", "quarantined") | list %}'
+    ' | selectattr("status", "equalto", "active") | list %}'
     "{% set rules_proposed = shared_memory.rules"
-    ' | selectattr("status", "equalto", "quarantined") | list %}'
+    ' | rejectattr("status", "equalto", "active") | list %}'
     + _block("rules_in_force", "Rules (follow them):", mark_pending=False)
     + _block("rules_proposed", "Proposed rules (pending review, not in force):", mark_pending=False)
 )

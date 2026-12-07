@@ -60,6 +60,10 @@ class ToolDefinition:
     agent_config: dict | None = None
     context_transform: str | None = None
     integration_config: dict | None = None
+    hidden: bool = False
+    """Registrada pero fuera de los schemas y de `execute`: ni el modelo la ve ni la puede
+    llamar. La destapa quien la prepara (`preparar_tool`): hoy, `remember`, cuando sabe que
+    hay un tipo escribible."""
 
 
 class _DotDict(dict):
@@ -199,7 +203,7 @@ class ToolRegistry:
 
     async def execute(self, tool_name, arguments, context=None) -> dict:
         tool = self.get(tool_name)
-        if not tool:
+        if not tool or tool.hidden:
             return {"error": f"Tool '{tool_name}' not found"}
         if tool.rate_limit and not self._check_rate_limit(tool_name, tool.rate_limit):
             return {"error": f"Rate limit exceeded for '{tool_name}'"}
@@ -382,21 +386,29 @@ class ToolRegistry:
 
     @property
     def necesita_preparar(self) -> bool:
-        """Si alguna tool a2a todavía espera la descripción de su card."""
+        """Si alguna tool a2a espera la descripción de su card, o alguna tool interna
+        (`remember`) espera que su handler la prepare."""
         return any(
-            t.tool_type == ToolType.A2A and getattr(t.handler, "describir", False) is True
+            (t.tool_type == ToolType.A2A and getattr(t.handler, "describir", False) is True)
+            or (t.tool_type == ToolType.INTERNAL and getattr(t.handler, "pendiente", False) is True)
             for t in self._tools.values()
         )
 
     async def preparar(self, permitidas: Collection[str] | None = None) -> None:
         """Antes de leer los schemas de una corrida: las tools a2a sin `description`
-        en el YAML la toman de la card del remoto (una vez; no levanta). Una tool
+        en el YAML la toman de la card del remoto (una vez; no levanta), y las tools
+        con handler `pendiente` (`remember`) se preparan con `preparar_tool`. Una tool
         fuera de `permitidas` no llega al modelo: no se le pide la card."""
         for name, tool in list(self._tools.items()):
             if permitidas is not None and name not in permitidas:
                 continue
             if tool.tool_type == ToolType.A2A and getattr(tool.handler, "describir", False):
                 await tool.handler.describir_desde_card(tool)
+            elif (
+                tool.tool_type == ToolType.INTERNAL
+                and getattr(tool.handler, "pendiente", False) is True
+            ):
+                await tool.handler.preparar_tool(tool)
 
     def plazo_a2a(self) -> float | None:
         """El `policy.timeout` más largo de las tools a2a (lo que puede durar una
@@ -417,7 +429,7 @@ class ToolRegistry:
     def get_tool_schemas(self, permitidas: Collection[str] | None = None) -> list[dict]:
         schemas = []
         for name, tool in self._tools.items():
-            if permitidas is not None and name not in permitidas:
+            if tool.hidden or (permitidas is not None and name not in permitidas):
                 continue
             schemas.append(
                 {
