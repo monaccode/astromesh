@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.77.0] - 2026-12-11
+
 ### Added
 
 - `memory.shared` en el schema del agente (`vscode-extension/schemas/agent.schema.json`, igual
