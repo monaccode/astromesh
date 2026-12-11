@@ -168,6 +168,25 @@ async def test_shared_memory_in_the_system_template_is_redacted(tmp_path, respx_
     _no_secrets(json.dumps(trace, ensure_ascii=False), remember=False)
 
 
+@pytest.mark.parametrize("where", ["system", "context"])
+@pytest.mark.respx(assert_all_called=False)
+async def test_memory_dot_shared_is_redacted_too(tmp_path, respx_mock, where):
+    """The items are also reachable as `memory.shared`: the trace hides them there too."""
+    _edge(respx_mock)
+    template = "Antes.\n{{ memory.shared }}\nDespues."
+    agent = (
+        _agente(SHARED, system=template) if where == "system" else _agente(SHARED, context=template)
+    )
+    rt = await _runtime(tmp_path, agent)
+    trace, sent = await _run(rt._agents[AGENT], call_tool=False)
+
+    assert all(s in sent for s in SECRETS)  # the real prompt is unchanged
+    llm = _span(trace, "llm.complete")["attributes"]
+    attr = llm["prompt"] if where == "system" else llm["input_messages"]
+    assert "Antes.\n[shared memory: 2 items]" in attr
+    _no_secrets(json.dumps(trace, ensure_ascii=False), remember=False)
+
+
 @pytest.mark.respx(assert_all_called=False)
 async def test_rules_appended_by_the_engine_are_redacted(tmp_path, respx_mock):
     """A template that never reads the rules: the engine appends them, the trace hides them."""

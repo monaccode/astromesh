@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   edge) sin hacer la request. Aviso al cargar si `memory.shared.endpoint` es `http://` a un host
   que no es local (la clave viajaría sin cifrar), y el aviso de `memory.shared` sin `read` ni
   `remember_tool` dice ahora que sólo se leen las reglas.
+- `memory.shared`: la traza también tapa los ítems cuando la plantilla los lee como
+  `memory.shared` (no sólo como `shared_memory`).
 - La duración de un span de tracing (`duration_ms`) se mide con un reloj monótono de alta
   resolución (`time.perf_counter`) en lugar de `time.time()`. En Windows el reloj de pared avanza
   de a 15,6 ms, así que un span rápido medía 0 ms y las métricas de latencia (`agent` y `llm`)

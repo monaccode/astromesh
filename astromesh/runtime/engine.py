@@ -2300,14 +2300,19 @@ class Agent:
                 variables["shared_memory"] = memory_context.get("shared") or empty_shared()
             # La traza no guarda memoria compartida: los atributos `prompt` e
             # `input_messages` llevan el bloque cambiado por `[shared memory: N items]`
-            # (al modelo le llega entero). `vars_sin_memoria` renderiza lo mismo sin ella.
+            # (al modelo le llega entero). Lo mismo se renderiza sin ella: sin
+            # `shared_memory` y sin `memory.shared` (la plantilla llega a los ítems por ambos).
             n_shared = sum(len(v) for v in variables["shared_memory"].values()) if shared else 0
-            vars_sin_memoria = {**variables, "shared_memory": empty_shared()} if n_shared else None
+
+            def _sin_memoria(**memory_extra) -> dict:
+                # Al llamarla, no antes: `fit_history` recorta `memory_context` en el medio.
+                memoria = {**memory_context, "shared": empty_shared(), **memory_extra}
+                return {**variables, "shared_memory": empty_shared(), "memory": memoria}
 
             def _para_traza(real: str, render) -> str:
-                if vars_sin_memoria is None:
+                if not n_shared:
                     return real
-                return _redact_shared_block(real, render(vars_sin_memoria), n_shared)
+                return _redact_shared_block(real, render(), n_shared)
 
             # Base: el system prompt SIN historial. Es lo que viaja si el historial
             # va como mensajes, y así el prefijo es el mismo en cada turno (caché).
@@ -2316,9 +2321,7 @@ class Agent:
             )
             trace_prompt = _para_traza(
                 rendered_prompt,
-                lambda v: self._compose_system(
-                    {**v, "memory": {**memory_context, "conversation": []}}
-                ),
+                lambda: self._compose_system(_sin_memoria(conversation=[])),
             )
 
             # Lo que cambia por query (RAG, prefetch) va al final, pegado a la query:
@@ -2335,8 +2338,8 @@ class Agent:
                     turn_context = f"{turn_context}\n\n{reglas}" if turn_context else reglas
             trace_turn_context = _para_traza(
                 turn_context,
-                lambda v: (
-                    self._prompt_engine.render(self._context_prompt, v).strip()
+                lambda: (
+                    self._prompt_engine.render(self._context_prompt, _sin_memoria()).strip()
                     if self._context_prompt
                     else ""
                 ),
@@ -2370,7 +2373,9 @@ class Agent:
             history_in_template = _history_in_template(self._system_prompt)
             if history_in_template:
                 rendered_prompt = self._render_system(variables)
-                trace_prompt = _para_traza(rendered_prompt, self._compose_system)
+                trace_prompt = _para_traza(
+                    rendered_prompt, lambda: self._compose_system(_sin_memoria())
+                )
             else:
                 memory_context["_history_messages"] = _history_messages(memory_context)
             memory_context["_presupuesto_tools"] = self._presupuesto_tools
