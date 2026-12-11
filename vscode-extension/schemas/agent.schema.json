@@ -509,6 +509,85 @@
                   }
                 }
               }
+            },
+            "shared": {
+              "type": "object",
+              "description": "Shared memory governed in Shockfront (opt-in; combines with the other backends). See docs: configuration/shared-memory. `extract` is reserved and refused.",
+              "additionalProperties": false,
+              "required": [
+                "source"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "description": "Only `shockfront`.",
+                  "enum": [
+                    "shockfront"
+                  ]
+                },
+                "endpoint": {
+                  "type": "string",
+                  "description": "Memory API base URL. Default https://gw.shockfront.ai/memory/v1."
+                },
+                "api_key_env": {
+                  "type": "string",
+                  "description": "Env var holding the Shockfront key. Same default as the shockfront provider."
+                },
+                "subject_from": {
+                  "type": "string",
+                  "description": "Key of the run's `context` that identifies the person (hashed before it leaves). Must not start with `_`."
+                },
+                "subject_hmac_key_env": {
+                  "type": "string",
+                  "description": "Env var holding the HMAC key for the subject hash (h1:); without it the hash is s1: (SHA-256 salted with the agent name)."
+                },
+                "read": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "description": "One search per entry, in order. Active rules of readable rule types always come back too.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "type"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+                        "description": "Memory type name."
+                      },
+                      "top_k": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20,
+                        "default": 5,
+                        "description": "Items to return for this type."
+                      }
+                    }
+                  }
+                },
+                "remember_tool": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Offer the model a `remember` tool when the key can write a type."
+                },
+                "on_unavailable": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed"
+                  ],
+                  "default": "open",
+                  "description": "`open`: the run continues without shared memory (warning). `closed`: the run fails with 503 shared_memory_unavailable."
+                },
+                "timeout": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 10,
+                  "description": "Seconds per request to Shockfront."
+                }
+              }
             }
           }
         },

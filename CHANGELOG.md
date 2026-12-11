@@ -7,8 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.77.0] - 2026-12-11
+
+### Added
+
+- `memory.shared` en el schema del agente (`vscode-extension/schemas/agent.schema.json`, igual
+  que el parser; `extract` queda fuera) y su página de documentación (Shared Memory (Shockfront)),
+  con un test que exige que cite `DEFAULT_SNIPPET` tal cual. `remember` responde
+  `rejected: <código>` cuando Shockfront rechaza sin nombrar una regla (antes `rejected: None`).
+- Sección opcional `memory.shared` (`source: shockfront`) en el YAML del agente, con validación
+  estricta de claves (`astromesh.memory.shared.config.parse_shared_config`). Errores tipados
+  `SharedMemory*` en `astromesh.errors`, uno por código de `/memory/v1`. Cliente async de
+  `/memory/v1` (`ShockfrontMemoryClient`, `subject_wire`, `session_wire`).
+  Búsqueda agrupada por nivel (`rules`, `facts`, `knowledge`, `preferences`, `episodes`) con
+  `confidence`/`source`/`confirmations` por ítem, escritura con estado `reinforced`, y la clave
+  `memory.shared.extract` reservada (error "available in a later release").
+  Lectura de `memory.shared` en `MemoryManager.build_context` (`SharedMemory`): una búsqueda por
+  entrada de `read`, resultado agrupado por nivel (`context["shared"]`) y sin reglas repetidas,
+  sujeto con hash `h1:`/`s1:`, y `on_unavailable` `open` (con 30 s de pausa tras una caída) o
+  `closed` (`SharedMemoryUnavailableError`).
+  Variable `shared_memory` en los prompts, agrupada por nivel (`rules`, `facts`, `knowledge`,
+  `preferences`, `episodes`; sólo en agentes con `memory.shared`, y el llamador no puede
+  pisarla), con un snippet por defecto (`astromesh.memory.shared.render.DEFAULT_SNIPPET`) que
+  marca lo pendiente de revisión, separa las reglas vigentes ("Rules (follow them):") de las
+  propuestas en cuarentena ("Proposed rules (pending review, not in force):"), presenta los demás
+  grupos como datos de referencia y no instrucciones, deja cada ítem en un renglón (filtro
+  `oneline`: un recuerdo con saltos de línea no puede fingir un encabezado) y muestra el contenido
+  de un tipo `json` como JSON compacto (filtro `compact_json`); las reglas siempre llegan al contexto del turno aunque la
+  plantilla no las pida (nunca al system prompt, así el caché no cambia). Con `closed` la corrida
+  falla con `SharedMemoryUnavailableError` y `/v1/agents/{name}/run` responde 503
+  `shared_memory_unavailable` (con `reason`); el WebSocket manda el mismo `error`. Los clientes de
+  la memoria compartida se cierran al apagar y al reemplazar un agente. Cualquier error de httpx
+  cuenta como memoria no disponible, así `open` nunca rompe una corrida.
+  Tool `remember` (con `memory.shared.remember_tool: true`) para que el agente escriba en la
+  memoria de Shockfront: su enum de tipos sale de los tipos escribibles de `GET /types`, que se
+  piden en el primer uso y se refrescan cada 5 minutos (si el pedido falla, la tool queda como
+  estaba y se reintenta a los 30 s; nunca rompe una corrida). Resultados `stored (active)`,
+  `stored (pending review)`, `stored (reinforced)` y `rejected: <regla>`; los errores vuelven
+  como observación, también con `on_unavailable: closed`. Un agente que ya tiene una tool
+  `remember` queda en `draft`, y `permissions` puede negarla. `ToolDefinition.hidden` registra una
+  tool sin ofrecerla ni ejecutarla. Una regla sólo se muestra como vigente con `status: active`;
+  cualquier otro estado va a "Proposed rules".
+
 ### Fixed
 
+- `memory.shared`: un ítem con `content` que es cualquier valor JSON (número, booleano, `null`)
+  ya no rompe toda la lectura; el prompt lo muestra como JSON (`42`, `true`, `null`). La memoria
+  compartida no llega a la traza: en el span `llm.complete`, `prompt` e `input_messages` llevan
+  `[shared memory: N items]` en lugar del bloque (al modelo le llega entero), y una llamada a
+  `remember` queda en `tool_args` y `tool_calls` como `{type, key_present, content_chars}`, sin
+  contenido ni clave. `remember` pide sesión para un tipo con `approval: review` (como el
+  edge) sin hacer la request. Aviso al cargar si `memory.shared.endpoint` es `http://` a un host
+  que no es local (la clave viajaría sin cifrar), y el aviso de `memory.shared` sin `read` ni
+  `remember_tool` dice ahora que sólo se leen las reglas.
+- `memory.shared`: la traza también tapa los ítems cuando la plantilla los lee como
+  `memory.shared` (no sólo como `shared_memory`).
 - La duración de un span de tracing (`duration_ms`) se mide con un reloj monótono de alta
   resolución (`time.perf_counter`) en lugar de `time.time()`. En Windows el reloj de pared avanza
   de a 15,6 ms, así que un span rápido medía 0 ms y las métricas de latencia (`agent` y `llm`)

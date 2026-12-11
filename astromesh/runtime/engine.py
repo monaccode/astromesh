@@ -26,6 +26,7 @@ from astromesh.errors import (
     AgentRunTimeout,
     ProviderBlockedError,
     ProviderOverrideNotAllowed,
+    SharedMemoryUnavailableError,
 )
 from astromesh.integrations import default_catalog
 from astromesh.integrations.api import manifiesto_de_api
@@ -42,8 +43,12 @@ from astromesh.memory.factory import (
     build_conversation_backend,
     build_episodic_backend,
     build_semantic_memory,
+    build_shared_memory,
     close_conversation_backends,
 )
+from astromesh.memory.shared.remember import REMEMBER_TOOL_NAME, remember_trace_summary
+from astromesh.memory.shared.render import render_rules_block, template_renders_rules
+from astromesh.memory.shared.service import SharedMemory, empty_shared
 from astromesh.orchestration.observaciones import DEFAULT_MAX_TOOL_RESULT_TOKENS
 from astromesh.orchestration.patterns import (
     ParallelFanOutPattern,
@@ -164,6 +169,14 @@ def _public_caller_context(context: dict | None) -> dict:
     return {k: v for k, v in context.items() if not k.startswith("_")}
 
 
+def _shared_de(agent) -> SharedMemory | None:
+    """La memoria compartida (`memory.shared`) del agente, o None.
+
+    `isinstance` y no truthiness: hay tests que arman un Agent con un MagicMock de memoria."""
+    shared = getattr(getattr(agent, "_memory", None), "shared", None)
+    return shared if isinstance(shared, SharedMemory) else None
+
+
 _SUMMARY_PREFIX = "[Resumen de la conversación anterior]"
 
 
@@ -176,7 +189,10 @@ def _per_query_vars_in(system_prompt: str | None) -> bool:
     """El system usa algo que cambia en cada query: rompe el prefijo del caché."""
     # sólo dentro de bloques Jinja: la prosa ("use the knowledge base") no cuenta
     inside = " ".join(re.findall(r"\{[{%](.*?)[%}]\}", system_prompt or "", re.DOTALL))
-    return re.search(r"\b(knowledge|prefetch)\b|memory\.(semantic|episodic)\b", inside) is not None
+    return (
+        re.search(r"\b(knowledge|prefetch|shared_memory)\b|memory\.(semantic|episodic)\b", inside)
+        is not None
+    )
 
 
 def _history_messages(memory_context: dict) -> list[dict]:
@@ -345,6 +361,53 @@ def _normalize_tool_calls(raw_calls: list) -> list[dict]:
         else:
             normalized.append({"raw": str(tc)})
     return normalized
+
+
+def _redact_remember_calls(calls: list) -> list:
+    """Las llamadas a `remember` sin contenido ni clave: la traza no guarda memoria compartida."""
+    out = []
+    for c in calls:
+        if isinstance(c, dict) and c.get("name") == REMEMBER_TOOL_NAME:
+            raw_args = c.get("arguments", c.get("input", {}))
+            out.append(
+                {
+                    "id": c.get("id"),
+                    "name": REMEMBER_TOOL_NAME,
+                    "arguments": remember_trace_summary(_parse_args(raw_args)),
+                }
+            )
+        elif isinstance(c, dict) and REMEMBER_TOOL_NAME in str(c.get("raw", "")):
+            out.append({"raw": "[remember call redacted]"})
+        else:
+            out.append(c)
+    return out
+
+
+def _redact_shared_block(real: str, without: str, items: int) -> str:
+    """`real` con lo que aporta la memoria compartida cambiado por `[shared memory: N items]`.
+
+    `without` es el mismo texto renderizado sin memoria compartida: lo que difiere entre los
+    dos (prefijo y sufijo comunes afuera, extendido a renglones enteros) es el bloque. Si la
+    plantilla la usa en varios lugares se tapa todo lo que queda entre el primero y el último:
+    sobra, nunca falta.
+    """
+    if real == without:
+        return real
+    head = len(os.path.commonprefix([real, without]))
+    tail = 0
+    limit = min(len(real), len(without)) - head
+    while tail < limit and real[-1 - tail] == without[-1 - tail]:
+        tail += 1
+    start, end = head, len(real) - tail
+    # The line breaks around the block stay; the lines it touches go whole.
+    while start < end and real[start] == "\n":
+        start += 1
+    while end > start and real[end - 1] == "\n":
+        end -= 1
+    start = real.rfind("\n", 0, start) + 1
+    line_end = real.find("\n", end)
+    end = len(real) if line_end == -1 else line_end
+    return f"{real[:start]}[shared memory: {items} items]{real[end:]}"
 
 
 # Keys each source's wiring below actually reads. Anything else an agent
@@ -671,13 +734,16 @@ class AgentRuntime:
             tarea.cancel()
         registries = [r for _, r in pendientes]
         registries += [a._tools for a in list(self._agents.values())]
+        # El cliente httpx de la memoria compartida de Shockfront (`memory.shared`).
+        registries += [s for a in list(self._agents.values()) if (s := _shared_de(a))]
         for registry in registries:
             with contextlib.suppress(Exception):
                 await registry.aclose()
         await close_conversation_backends()
 
     def _cerrar_reemplazados(self, viejos: list) -> None:
-        """Programa el cierre de los clientes a2a de agentes que ya no están.
+        """Programa el cierre de los clientes a2a (y del de `memory.shared`) de agentes
+        que ya no están.
 
         No se cierran en el acto: una corrida que empezó con el agente viejo
         puede tener una llamada remota en vuelo. Se espera lo que esa llamada
@@ -690,21 +756,28 @@ class AgentRuntime:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
-        for agent in viejos:
-            registry = getattr(agent, "_tools", None)
-            plazo = registry.plazo_a2a() if isinstance(registry, ToolRegistry) else None
-            if plazo is None:
-                continue
-            espera = min(plazo, _PLAZO_CIERRE_MAX) + _MARGEN_CIERRE
 
-            async def _cerrar(r=registry, e=espera):
+        def _programar(recurso, espera: float) -> None:
+            async def _cerrar(r=recurso, e=espera):
                 await asyncio.sleep(e)
                 with contextlib.suppress(Exception):
                     await r.aclose()
 
             tarea = loop.create_task(_cerrar())
-            cierres[tarea] = registry
+            cierres[tarea] = recurso
             tarea.add_done_callback(lambda t: cierres.pop(t, None))
+
+        for agent in viejos:
+            registry = getattr(agent, "_tools", None)
+            plazo = registry.plazo_a2a() if isinstance(registry, ToolRegistry) else None
+            if plazo is not None:
+                _programar(registry, min(plazo, _PLAZO_CIERRE_MAX) + _MARGEN_CIERRE)
+            # La memoria compartida la usa toda la corrida (lectura al empezar, `remember`
+            # en cualquier momento): se espera lo que puede durar una corrida del agente.
+            shared = _shared_de(agent)
+            if shared is not None:
+                plazo_corrida = getattr(agent, "_timeout_seconds", None) or _PLAZO_CIERRE_MAX
+                _programar(shared, min(plazo_corrida, _PLAZO_CIERRE_MAX) + _MARGEN_CIERRE)
 
     async def reload(self) -> dict:
         """Relee `rag/` y `agents/` del disco y reemplaza el estado de una sola vez.
@@ -1072,6 +1145,9 @@ class AgentRuntime:
         # inválido (o sin su extra) sube como AgentConfigError: el agente queda
         # en `draft` con el mensaje que dice qué cambiar.
         sem = build_semantic_memory(memory_spec.get("semantic"))
+        # Lo mismo para `memory.shared` (la memoria de Shockfront): una clave desconocida o
+        # `extract` dejan el agente en `draft`. No abre nada todavía (el cliente es perezoso).
+        shared = build_shared_memory(metadata["name"], memory_spec.get("shared"))
         memory = MemoryManager(
             agent_id=metadata["name"],
             config=memory_spec,
@@ -1082,6 +1158,7 @@ class AgentRuntime:
             # Sólo con `strategy: summary`: resumir es una llamada al modelo por
             # turno, y un agente que no la pidió no la paga.
             summarize_fn=_summarizer(routers) if conv_spec.get("strategy") == "summary" else None,
+            shared=shared,
         )
         default_candidates = [
             resolve_block(b, self._provider_registry)
@@ -1412,6 +1489,25 @@ class AgentRuntime:
             from astromesh.knowledge.tools import register_bundle_tools
 
             register_bundle_tools(tools, bundle)
+        if shared is not None and shared.config.remember_tool:
+            from astromesh.memory.shared.remember import REMEMBER_TOOL_NAME, RememberTool
+
+            if REMEMBER_TOOL_NAME in tools._tools:
+                existente = tools._tools[REMEMBER_TOOL_NAME]
+                raise AgentConfigError(
+                    f"agent {metadata['name']!r}: memory.shared.remember_tool registers the "
+                    f"built-in tool {REMEMBER_TOOL_NAME!r}, but the agent already has a tool "
+                    f"of that name (type {existente.tool_type.value}); rename it"
+                )
+            # Oculta hasta que la corrida lea `GET /types` y haya algo escribible
+            # (`ToolRegistry.preparar`): `_build_agent` es sincrono y no depende del edge.
+            tools.register_internal(
+                name=REMEMBER_TOOL_NAME,
+                handler=RememberTool(shared),
+                description="",
+                parameters={"type": "object", "properties": {}},
+                hidden=True,
+            )
         # El chequeo de adentro sólo ve lo registrado ANTES de la `api`/`mcp`;
         # una tool declarada DESPUÉS con el mismo nombre la pisa sin avisar
         # (`core/tools.py:91-92`). Este repaso cubre ese orden.
@@ -1423,8 +1519,24 @@ class AgentRuntime:
         if _per_query_vars_in(prompts_spec.get("system")):
             logger.warning(
                 "agent %r: el system prompt usa algo que cambia en cada query (knowledge, "
-                "prefetch o memory.semantic/episodic): rompe el caché de prompts; movelo a "
-                "`prompts.context`.",
+                "prefetch, shared_memory o memory.semantic/episodic): rompe el caché de "
+                "prompts; movelo a `prompts.context`.",
+                metadata["name"],
+            )
+        if (
+            shared is not None
+            and shared.config.read
+            and not any(
+                "shared_memory" in (prompts_spec.get(k) or "") for k in ("system", "context")
+            )
+        ):
+            # INFO y no warning: las reglas llegan igual (el engine las agrega al contexto
+            # del turno); lo que no se ve son los otros grupos.
+            logger.info(
+                "agent %r: memory.shared.read is set but no prompt uses `shared_memory`; "
+                "rules are appended to the turn context automatically, the other groups "
+                "(facts, knowledge, preferences, episodes) are not rendered. Use "
+                "`shared_memory` in `prompts.context` to show them.",
                 metadata["name"],
             )
         if prompts_spec.get("context") and not getattr(pattern, "consumes_turn_context", False):
@@ -1833,6 +1945,9 @@ class Agent:
             "por_tool": {},
         }
         self._context_prompt = context_prompt
+        # Calculado al cargar: si ninguna plantilla lee `shared_memory.rules`, el engine
+        # agrega las reglas al contexto del turno (M10.12: las reglas siempre llegan).
+        self._renders_shared_rules = template_renders_rules(system_prompt or "", context_prompt)
         self._context_window = context_window
         self._context_window_source = context_window_source
         self._response_tokens = response_tokens
@@ -1861,6 +1976,9 @@ class Agent:
         self._prefetch = prefetch or []
 
     def _render_system(self, variables):
+        return self._compose_system(variables)
+
+    def _compose_system(self, variables):
         prompt = self._prompt_engine.render(self._system_prompt, variables)
         if self._output_schema:
             # Ningún provider del repo soporta response_format/json_schema, así
@@ -2075,10 +2193,30 @@ class Agent:
 
             root_span.set_attribute("query", query_text[:5000])
 
+            # La memoria compartida de Shockfront (`memory.shared`), si el agente la declara.
+            # El sujeto sale del context público del llamador (nunca de una clave `_`) y
+            # viaja seudonimizado; el valor crudo no sale de acá.
+            shared = _shared_de(self)
+            shared_subject = shared.subject_for(_public_caller_context(context)) if shared else None
+
             mem_span = tracing.start_span("memory_build")
             # Sin presupuesto acá: se recorta más abajo, cuando ya están medidos
             # el system prompt y las tools (`context_fit`).
-            memory_context = await self._memory.build_context(mem_session, query_text)
+            try:
+                memory_context = await self._memory.build_context(
+                    mem_session, query_text, **({"subject": shared_subject} if shared else {})
+                )
+            except Exception:
+                # `on_unavailable: closed` levanta acá: el span no puede quedar abierto.
+                tracing.finish_span(mem_span, status=SpanStatus.ERROR)
+                raise
+            if shared:
+                grupos = memory_context.get("shared") or empty_shared()
+                mem_span.set_attribute(
+                    "shared_memory.items", sum(len(items) for items in grupos.values())
+                )
+                # Si hubo sujeto, nunca cuál.
+                mem_span.set_attribute("shared_memory.subject", shared_subject is not None)
             tracing.finish_span(mem_span)
 
             rag_span = tracing.start_span("rag_build")
@@ -2156,10 +2294,34 @@ class Agent:
                 "prefetch": prefetch_resultados,
                 "bundle_index": await self._bundle_index(),
             }
+            if shared:
+                # Después del `**context`: en un agente con `memory.shared` el llamador no
+                # puede inyectar `shared_memory` (reglas falsas). Siempre las cinco claves.
+                variables["shared_memory"] = memory_context.get("shared") or empty_shared()
+            # La traza no guarda memoria compartida: los atributos `prompt` e
+            # `input_messages` llevan el bloque cambiado por `[shared memory: N items]`
+            # (al modelo le llega entero). Lo mismo se renderiza sin ella: sin
+            # `shared_memory` y sin `memory.shared` (la plantilla llega a los ítems por ambos).
+            n_shared = sum(len(v) for v in variables["shared_memory"].values()) if shared else 0
+
+            def _sin_memoria(**memory_extra) -> dict:
+                # Al llamarla, no antes: `fit_history` recorta `memory_context` en el medio.
+                memoria = {**memory_context, "shared": empty_shared(), **memory_extra}
+                return {**variables, "shared_memory": empty_shared(), "memory": memoria}
+
+            def _para_traza(real: str, render) -> str:
+                if not n_shared:
+                    return real
+                return _redact_shared_block(real, render(), n_shared)
+
             # Base: el system prompt SIN historial. Es lo que viaja si el historial
             # va como mensajes, y así el prefijo es el mismo en cada turno (caché).
             rendered_prompt = self._render_system(
                 {**variables, "memory": {**memory_context, "conversation": []}}
+            )
+            trace_prompt = _para_traza(
+                rendered_prompt,
+                lambda: self._compose_system(_sin_memoria(conversation=[])),
             )
 
             # Lo que cambia por query (RAG, prefetch) va al final, pegado a la query:
@@ -2168,6 +2330,20 @@ class Agent:
             turn_context = ""
             if self._context_prompt:
                 turn_context = self._prompt_engine.render(self._context_prompt, variables).strip()
+            if shared and not self._renders_shared_rules:
+                # Las reglas llegan aunque la plantilla no las pida (M10.12). Al contexto del
+                # turno, nunca al system prompt: el prefijo cacheado no cambia.
+                reglas = render_rules_block(variables["shared_memory"]["rules"])
+                if reglas:
+                    turn_context = f"{turn_context}\n\n{reglas}" if turn_context else reglas
+            trace_turn_context = _para_traza(
+                turn_context,
+                lambda: (
+                    self._prompt_engine.render(self._context_prompt, _sin_memoria()).strip()
+                    if self._context_prompt
+                    else ""
+                ),
+            )
             turn_context_tokens = estimate_tokens(turn_context)
 
             fit_span = tracing.start_span("context_fit")
@@ -2197,6 +2373,9 @@ class Agent:
             history_in_template = _history_in_template(self._system_prompt)
             if history_in_template:
                 rendered_prompt = self._render_system(variables)
+                trace_prompt = _para_traza(
+                    rendered_prompt, lambda: self._compose_system(_sin_memoria())
+                )
             else:
                 memory_context["_history_messages"] = _history_messages(memory_context)
             memory_context["_presupuesto_tools"] = self._presupuesto_tools
@@ -2207,6 +2386,7 @@ class Agent:
                 turn_context_delivery = "message"
             else:
                 rendered_prompt = f"{rendered_prompt}\n\n{turn_context}"
+                trace_prompt = f"{trace_prompt}\n\n{trace_turn_context}"
                 turn_context_delivery = "system"
             for key, value in {
                 "context.window": self._context_window,
@@ -2312,25 +2492,24 @@ class Agent:
                     llm_span.set_attribute("provider", response.provider)
                     llm_span.set_attribute("latency_ms", response.latency_ms)
                     llm_span.set_attribute("cost", response.cost)
-                    llm_span.set_attribute(
-                        "tool_calls",
-                        _normalize_tool_calls(response.tool_calls) if response.tool_calls else [],
+                    llamadas = (
+                        _normalize_tool_calls(response.tool_calls) if response.tool_calls else []
                     )
-                    llm_span.set_attribute("prompt", _truncate(rendered_prompt, 10_000))
+                    if shared is not None and shared.config.remember_tool:
+                        llamadas = _redact_remember_calls(llamadas)
+                    llm_span.set_attribute("tool_calls", llamadas)
+                    llm_span.set_attribute("prompt", _truncate(trace_prompt, 10_000))
                     # Store user messages so traces show the actual input
                     user_msgs = [m for m in messages if m.get("role") == "user"]
                     if user_msgs:
-                        llm_span.set_attribute(
-                            "input_messages",
-                            _truncate(
-                                "\n".join(
-                                    m.get("content", "")
-                                    for m in user_msgs
-                                    if isinstance(m.get("content"), str)
-                                ),
-                                10_000,
-                            ),
+                        entrada = "\n".join(
+                            m.get("content", "")
+                            for m in user_msgs
+                            if isinstance(m.get("content"), str)
                         )
+                        if turn_context and trace_turn_context != turn_context:
+                            entrada = entrada.replace(turn_context, trace_turn_context)
+                        llm_span.set_attribute("input_messages", _truncate(entrada, 10_000))
                     # Las reglas de salida también valen para el stream y para el
                     # span (la traza viaja en la respuesta REST): el patrón recibe
                     # la respuesta cruda, el evento y el span la filtrada.
@@ -2407,6 +2586,12 @@ class Agent:
                             "trace_id": tracing.trace_id,
                             **uso_hijos,
                             CLAVE_META_TOOL: meta_tool,
+                            # Sólo `remember` los lee (memory.shared).
+                            **(
+                                {"memory_session": mem_session, "shared_subject": shared_subject}
+                                if shared
+                                else {}
+                            ),
                         },
                     )
                     for clave_meta, valor_meta in meta_tool.items():
@@ -2425,7 +2610,14 @@ class Agent:
                                 / 4
                             ),
                         )
-                    tool_span.set_attribute("tool_args", args)
+                    tool_span.set_attribute(
+                        "tool_args",
+                        remember_trace_summary(args)
+                        if name == REMEMBER_TOOL_NAME
+                        and shared is not None
+                        and shared.config.remember_tool
+                        else args,
+                    )
                     tool_span.set_attribute("tool_result", _truncate(str(observation), 5_000))
                     tracing.finish_span(tool_span)
                     # Una tool que falla no levanta: devuelve `success: False`
@@ -2683,6 +2875,25 @@ class Agent:
                 root_span.set_attribute("provider.blocked_rule", e.rule)
             await _episodio("blocked", regla=e.rule, con_query=False)
             tracing.finish_span(root_span, status=SpanStatus.ERROR)
+            raise
+        except SharedMemoryUnavailableError as e:
+            # `memory.shared` con `on_unavailable: closed` y la memoria caída: no es un crash
+            # (no hay traceback que leer), es una dependencia declarada obligatoria que no
+            # está. Por lo demás, igual que la rama genérica de abajo.
+            logger.warning(
+                "agent.run shared memory unavailable agent=%s session=%s reason=%s",
+                self.name,
+                session_id,
+                e.reason,
+            )
+            if desde_humano:
+                pendiente = _PENDIENTES.pendiente(session_id)
+                if pendiente is not None and not pendiente["ok"]:
+                    _PENDIENTES.cerrar(session_id)
+            root_span.set_attribute("error_message", str(e))
+            root_span.set_attribute("shared_memory.unavailable", True)
+            tracing.finish_span(root_span, status=SpanStatus.ERROR)
+            await _episodio("error", con_query=entrada_filtrada)
             raise
         except Exception as e:
             logger.exception("agent.run failed agent=%s session=%s", self.name, session_id)
