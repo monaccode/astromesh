@@ -49,6 +49,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `memory.shared`: un ítem con `content` que es cualquier valor JSON (número, booleano, `null`)
+  ya no rompe toda la lectura; el prompt lo muestra como JSON (`42`, `true`, `null`). La memoria
+  compartida no llega a la traza: en el span `llm.complete`, `prompt` e `input_messages` llevan
+  `[shared memory: N items]` en lugar del bloque (al modelo le llega entero), y una llamada a
+  `remember` queda en `tool_args` y `tool_calls` como `{type, key_present, content_chars}`, sin
+  contenido ni clave. `remember` pide sesión para un tipo con `approval: review` (como el
+  edge) sin hacer la request. Aviso al cargar si `memory.shared.endpoint` es `http://` a un host
+  que no es local (la clave viajaría sin cifrar), y el aviso de `memory.shared` sin `read` ni
+  `remember_tool` dice ahora que sólo se leen las reglas.
 - La duración de un span de tracing (`duration_ms`) se mide con un reloj monótono de alta
   resolución (`time.perf_counter`) en lugar de `time.time()`. En Windows el reloj de pared avanza
   de a 15,6 ms, así que un span rápido medía 0 ms y las métricas de latencia (`agent` y `llm`)

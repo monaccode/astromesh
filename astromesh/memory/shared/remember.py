@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from astromesh.core.tools import ToolDefinition
 from astromesh.errors import SharedMemoryError, SharedMemoryRejectedError
+from astromesh.memory.shared.config import TYPE_NAME_RE
 from astromesh.memory.shared.service import SharedMemory
 from astromesh.memory.shared.shockfront import MemoryTypeInfo, session_wire
 
@@ -65,6 +67,28 @@ def build_remember_description(types: list[MemoryTypeInfo]) -> str:
         "Choose the type that fits; `key` names the entry of a type that needs one "
         "(writing the same key again updates it). Types:\n" + "\n".join(_describe(t) for t in types)
     )
+
+
+def remember_trace_summary(arguments: Any) -> dict:
+    """What a trace keeps of a ``remember`` call: never the content nor the key."""
+    args = arguments if isinstance(arguments, dict) else {}
+    type_name = args.get("type")
+    content = args.get("content")
+    if content is None:
+        chars = 0
+    elif isinstance(content, str):
+        chars = len(content)
+    else:
+        compact = json.dumps(content, ensure_ascii=False, separators=(",", ":"), default=str)
+        chars = len(compact)
+    key = args.get("key")
+    return {
+        "type": type_name
+        if isinstance(type_name, str) and re.fullmatch(TYPE_NAME_RE, type_name)
+        else None,
+        "key_present": isinstance(key, str) and bool(key),
+        "content_chars": chars,
+    }
 
 
 def _invalid(message: str) -> dict:
@@ -141,6 +165,10 @@ class RememberTool:
             return _invalid(f"type {info.name} is per subject and this run has none")
         if info.scope == "session" and not memory_session:
             return _invalid(f"type {info.name} is per session and this run has none")
+        if info.approval == "review" and not memory_session:
+            # Like the edge: a write that waits for review stays visible to the session that
+            # wrote it, so it needs one.
+            return _invalid(f"type {info.name} is reviewed before it applies and needs a session")
 
         result = await self.shared.client.write(
             type=info.name,

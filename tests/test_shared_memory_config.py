@@ -142,6 +142,40 @@ def test_nothing_to_do_warns(caplog):
         c = parse_shared_config("soporte", {"source": "shockfront"})
     assert c is not None
     assert any(r.levelno == logging.WARNING and "soporte" in r.getMessage() for r in caplog.records)
+    assert "only rules are read" in caplog.text
+    assert "do nothing" not in caplog.text
+
+
+def _http_warnings(caplog):
+    return [r for r in caplog.records if "unencrypted" in r.getMessage()]
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["http://edge.example.com/memory/v1", "http://10.0.0.5:8080/memory/v1", "http://[::2]/m"],
+)
+def test_plain_http_endpoint_off_host_warns(caplog, endpoint):
+    with caplog.at_level(logging.WARNING):
+        parse_shared_config("soporte", {"source": "shockfront", "endpoint": endpoint, "read": []})
+    (rec,) = _http_warnings(caplog)
+    assert "soporte" in rec.getMessage()
+    assert "sf_" not in rec.getMessage()
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://edge.example.com/memory/v1",
+        "http://localhost:8787/memory/v1",
+        "http://127.0.0.1/memory/v1",
+        "http://[::1]:8787/memory/v1",
+        "http://LOCALHOST/memory/v1",
+    ],
+)
+def test_https_or_local_endpoint_does_not_warn(caplog, endpoint):
+    with caplog.at_level(logging.WARNING):
+        parse_shared_config("soporte", {"source": "shockfront", "endpoint": endpoint})
+    assert _http_warnings(caplog) == []
 
 
 @pytest.mark.parametrize(

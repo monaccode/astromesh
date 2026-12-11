@@ -46,6 +46,7 @@ from astromesh.memory.factory import (
     build_shared_memory,
     close_conversation_backends,
 )
+from astromesh.memory.shared.remember import REMEMBER_TOOL_NAME, remember_trace_summary
 from astromesh.memory.shared.render import render_rules_block, template_renders_rules
 from astromesh.memory.shared.service import SharedMemory, empty_shared
 from astromesh.orchestration.observaciones import DEFAULT_MAX_TOOL_RESULT_TOKENS
@@ -360,6 +361,53 @@ def _normalize_tool_calls(raw_calls: list) -> list[dict]:
         else:
             normalized.append({"raw": str(tc)})
     return normalized
+
+
+def _redact_remember_calls(calls: list) -> list:
+    """Las llamadas a `remember` sin contenido ni clave: la traza no guarda memoria compartida."""
+    out = []
+    for c in calls:
+        if isinstance(c, dict) and c.get("name") == REMEMBER_TOOL_NAME:
+            raw_args = c.get("arguments", c.get("input", {}))
+            out.append(
+                {
+                    "id": c.get("id"),
+                    "name": REMEMBER_TOOL_NAME,
+                    "arguments": remember_trace_summary(_parse_args(raw_args)),
+                }
+            )
+        elif isinstance(c, dict) and REMEMBER_TOOL_NAME in str(c.get("raw", "")):
+            out.append({"raw": "[remember call redacted]"})
+        else:
+            out.append(c)
+    return out
+
+
+def _redact_shared_block(real: str, without: str, items: int) -> str:
+    """`real` con lo que aporta la memoria compartida cambiado por `[shared memory: N items]`.
+
+    `without` es el mismo texto renderizado sin memoria compartida: lo que difiere entre los
+    dos (prefijo y sufijo comunes afuera, extendido a renglones enteros) es el bloque. Si la
+    plantilla la usa en varios lugares se tapa todo lo que queda entre el primero y el último:
+    sobra, nunca falta.
+    """
+    if real == without:
+        return real
+    head = len(os.path.commonprefix([real, without]))
+    tail = 0
+    limit = min(len(real), len(without)) - head
+    while tail < limit and real[-1 - tail] == without[-1 - tail]:
+        tail += 1
+    start, end = head, len(real) - tail
+    # The line breaks around the block stay; the lines it touches go whole.
+    while start < end and real[start] == "\n":
+        start += 1
+    while end > start and real[end - 1] == "\n":
+        end -= 1
+    start = real.rfind("\n", 0, start) + 1
+    line_end = real.find("\n", end)
+    end = len(real) if line_end == -1 else line_end
+    return f"{real[:start]}[shared memory: {items} items]{real[end:]}"
 
 
 # Keys each source's wiring below actually reads. Anything else an agent
@@ -1928,6 +1976,9 @@ class Agent:
         self._prefetch = prefetch or []
 
     def _render_system(self, variables):
+        return self._compose_system(variables)
+
+    def _compose_system(self, variables):
         prompt = self._prompt_engine.render(self._system_prompt, variables)
         if self._output_schema:
             # Ningún provider del repo soporta response_format/json_schema, así
@@ -2247,10 +2298,27 @@ class Agent:
                 # Después del `**context`: en un agente con `memory.shared` el llamador no
                 # puede inyectar `shared_memory` (reglas falsas). Siempre las cinco claves.
                 variables["shared_memory"] = memory_context.get("shared") or empty_shared()
+            # La traza no guarda memoria compartida: los atributos `prompt` e
+            # `input_messages` llevan el bloque cambiado por `[shared memory: N items]`
+            # (al modelo le llega entero). `vars_sin_memoria` renderiza lo mismo sin ella.
+            n_shared = sum(len(v) for v in variables["shared_memory"].values()) if shared else 0
+            vars_sin_memoria = {**variables, "shared_memory": empty_shared()} if n_shared else None
+
+            def _para_traza(real: str, render) -> str:
+                if vars_sin_memoria is None:
+                    return real
+                return _redact_shared_block(real, render(vars_sin_memoria), n_shared)
+
             # Base: el system prompt SIN historial. Es lo que viaja si el historial
             # va como mensajes, y así el prefijo es el mismo en cada turno (caché).
             rendered_prompt = self._render_system(
                 {**variables, "memory": {**memory_context, "conversation": []}}
+            )
+            trace_prompt = _para_traza(
+                rendered_prompt,
+                lambda v: self._compose_system(
+                    {**v, "memory": {**memory_context, "conversation": []}}
+                ),
             )
 
             # Lo que cambia por query (RAG, prefetch) va al final, pegado a la query:
@@ -2265,6 +2333,14 @@ class Agent:
                 reglas = render_rules_block(variables["shared_memory"]["rules"])
                 if reglas:
                     turn_context = f"{turn_context}\n\n{reglas}" if turn_context else reglas
+            trace_turn_context = _para_traza(
+                turn_context,
+                lambda v: (
+                    self._prompt_engine.render(self._context_prompt, v).strip()
+                    if self._context_prompt
+                    else ""
+                ),
+            )
             turn_context_tokens = estimate_tokens(turn_context)
 
             fit_span = tracing.start_span("context_fit")
@@ -2294,6 +2370,7 @@ class Agent:
             history_in_template = _history_in_template(self._system_prompt)
             if history_in_template:
                 rendered_prompt = self._render_system(variables)
+                trace_prompt = _para_traza(rendered_prompt, self._compose_system)
             else:
                 memory_context["_history_messages"] = _history_messages(memory_context)
             memory_context["_presupuesto_tools"] = self._presupuesto_tools
@@ -2304,6 +2381,7 @@ class Agent:
                 turn_context_delivery = "message"
             else:
                 rendered_prompt = f"{rendered_prompt}\n\n{turn_context}"
+                trace_prompt = f"{trace_prompt}\n\n{trace_turn_context}"
                 turn_context_delivery = "system"
             for key, value in {
                 "context.window": self._context_window,
@@ -2409,25 +2487,24 @@ class Agent:
                     llm_span.set_attribute("provider", response.provider)
                     llm_span.set_attribute("latency_ms", response.latency_ms)
                     llm_span.set_attribute("cost", response.cost)
-                    llm_span.set_attribute(
-                        "tool_calls",
-                        _normalize_tool_calls(response.tool_calls) if response.tool_calls else [],
+                    llamadas = (
+                        _normalize_tool_calls(response.tool_calls) if response.tool_calls else []
                     )
-                    llm_span.set_attribute("prompt", _truncate(rendered_prompt, 10_000))
+                    if shared is not None and shared.config.remember_tool:
+                        llamadas = _redact_remember_calls(llamadas)
+                    llm_span.set_attribute("tool_calls", llamadas)
+                    llm_span.set_attribute("prompt", _truncate(trace_prompt, 10_000))
                     # Store user messages so traces show the actual input
                     user_msgs = [m for m in messages if m.get("role") == "user"]
                     if user_msgs:
-                        llm_span.set_attribute(
-                            "input_messages",
-                            _truncate(
-                                "\n".join(
-                                    m.get("content", "")
-                                    for m in user_msgs
-                                    if isinstance(m.get("content"), str)
-                                ),
-                                10_000,
-                            ),
+                        entrada = "\n".join(
+                            m.get("content", "")
+                            for m in user_msgs
+                            if isinstance(m.get("content"), str)
                         )
+                        if turn_context and trace_turn_context != turn_context:
+                            entrada = entrada.replace(turn_context, trace_turn_context)
+                        llm_span.set_attribute("input_messages", _truncate(entrada, 10_000))
                     # Las reglas de salida también valen para el stream y para el
                     # span (la traza viaja en la respuesta REST): el patrón recibe
                     # la respuesta cruda, el evento y el span la filtrada.
@@ -2528,7 +2605,14 @@ class Agent:
                                 / 4
                             ),
                         )
-                    tool_span.set_attribute("tool_args", args)
+                    tool_span.set_attribute(
+                        "tool_args",
+                        remember_trace_summary(args)
+                        if name == REMEMBER_TOOL_NAME
+                        and shared is not None
+                        and shared.config.remember_tool
+                        else args,
+                    )
                     tool_span.set_attribute("tool_result", _truncate(str(observation), 5_000))
                     tracing.finish_span(tool_span)
                     # Una tool que falla no levanta: devuelve `success: False`

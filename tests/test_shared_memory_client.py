@@ -300,7 +300,6 @@ async def test_search_grouped_and_strict():
         _grouped(facts=[_item("f1", confidence="0.6")]),
         _grouped(facts=[_item("f1", score="high")]),
         _grouped(facts=[_item("f1", source=3)]),
-        _grouped(facts=[_item("f1", content=5)]),
     ]
     for bad in bad_bodies:
         route.respond(200, json=bad)
@@ -379,4 +378,17 @@ async def test_write_bad_conflicts_with_is_bad_response():
         with pytest.raises(SharedMemoryUnavailableError) as ei:
             await c.write(type="t", content="x")
         assert ei.value.reason == "memory.bad_response"
+    await c.aclose()
+
+
+@respx.mock
+@pytest.mark.parametrize("content", [42, 3.5, True, False, None, "", {"a": [1]}, [1, "x"]])
+async def test_search_accepts_any_json_content(content):
+    """One stored item with a number, a bool or null must not break every read."""
+    respx.post(f"{BASE}/search").respond(
+        200, json=_grouped(facts=[_item("f1", content=content), _item("f2")])
+    )
+    c = _client()
+    res = await c.search(query="q", types=["t"])
+    assert [i.content for i in res.facts] == [content, "hola"]
     await c.aclose()

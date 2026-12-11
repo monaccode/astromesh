@@ -359,6 +359,14 @@ def test_default_snippet_renders_json_content_as_json():
     )
 
 
+def test_default_snippet_renders_scalar_json_content():
+    # A json type may store a bare number, bool or null: rendered as JSON, never dropped.
+    out = _render_default(facts=[_plain(42), _plain(True), _plain(None), _plain(2.5)])
+    for line in ("- 42\n", "- true\n", "- null\n", "- 2.5\n"):
+        assert line in out
+    assert render_rules_block([_plain(0), _plain(False)]) == "Rules (follow them):\n- 0\n- false"
+
+
 def test_render_rules_block():
     assert render_rules_block([]) == ""
     assert render_rules_block([_plain("a"), _plain("b", status="quarantined")]) == (

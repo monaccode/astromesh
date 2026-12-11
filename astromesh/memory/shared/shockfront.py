@@ -131,8 +131,9 @@ def _parse_item(i: Any) -> SharedItem:
         and _is_int(i["confirmations"])
         and _is_num(i["confidence"])
         and (i.get("score") is None or _is_num(i["score"]))
-        and isinstance(i["content"], (str, dict, list))
     )
+    # `content` is any JSON value (a json type may store 42, true or null): one odd item must
+    # not break every read. The prompt renders non-strings as compact JSON.
     if not ok:
         raise TypeError("item")
     return SharedItem(

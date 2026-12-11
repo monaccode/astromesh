@@ -142,11 +142,22 @@ other tool, and a YAML tool named `remember` is refused.
 | `<code>: <message>` (as an error) | Invalid content, a type that is not writable, quota, or Shockfront unavailable. |
 
 A write to a `rule` type is always a proposal and waits for review. A failed write is an
-observation for the model and never fails the run, also with `on_unavailable: closed`.
+observation for the model and never fails the run, also with `on_unavailable: closed`. A type
+with `approval: review` needs a session (`session_id`): without one, `remember` answers
+`memory.invalid_content` and sends nothing.
 
 ## When Shockfront is unavailable
 
 | `on_unavailable` | Behaviour |
 |------------------|-----------|
-| `open` (default) | The run goes on without shared memory and a warning is logged. After an outage, Astromesh does not retry for 30 seconds. |
+| `open` (default) | The run goes on without shared memory and a warning is logged. After an unavailable or auth failure, Astromesh does not retry for 30 seconds. |
 | `closed` | The run fails: HTTP 503 `shared_memory_unavailable` with a `reason` (the Shockfront error code); on the WebSocket, an `error` event. |
+
+## Traces
+
+Shared memory content and `remember` arguments are redacted from traces. In the
+`llm.complete` span, the `prompt` and `input_messages` attributes carry
+`[shared memory: <n> items]` where the rendered shared-memory block was (the model still gets
+the whole prompt). The `remember` call keeps only `{"type", "key_present", "content_chars"}`,
+both in the `tool.call` span (`tool_args`) and in the `tool_calls` of the `llm.complete` span:
+never the content or the key.

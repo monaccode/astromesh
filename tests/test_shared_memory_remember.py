@@ -599,3 +599,24 @@ async def test_remember_never_logs_content_or_key(caplog):
             )
     assert "CONTENIDO-SECRETO" not in caplog.text
     assert "CLAVE-X" not in caplog.text
+
+
+async def test_review_type_without_session_no_request():
+    """Like the edge: a type with approval `review` needs a session (GET /types says which)."""
+    reviewed = MemoryTypeInfo(**{**LEARN.__dict__, "name": "nota", "approval": "review"})
+    auto = MemoryTypeInfo(**{**LEARN.__dict__, "name": "dato", "approval": "auto"})
+    shared = _shared()
+    with respx.mock(assert_all_called=False) as m:
+        m.get(f"{BASE}/types").mock(return_value=_types_response(reviewed, auto))
+        write = m.post(f"{BASE}/write").mock(return_value=_written())
+        out = await _call(shared, {"type": "nota", "content": {"a": 1}}, {"shared_subject": "x"})
+        assert out["error"].startswith("memory.invalid_content: ")
+        assert "session" in out["error"]
+        assert write.call_count == 0
+
+        # An auto type with agent scope needs none; the reviewed one goes with a session.
+        out = await _call(shared, {"type": "dato", "content": {"a": 1}}, {})
+        assert out == {"result": "stored (active)"}
+        out = await _call(shared, {"type": "nota", "content": {"a": 1}}, {"memory_session": "s1"})
+        assert out == {"result": "stored (active)"}
+    assert write.call_count == 2

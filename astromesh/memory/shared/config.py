@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Literal
+from urllib.parse import urlsplit
 
 from astromesh.errors import AgentConfigError
 from astromesh.providers.shockfront import DEFAULT_KEY_ENV
@@ -65,6 +66,27 @@ def _opt_str(agent: str, raw: dict, key: str) -> str | None:
     if not isinstance(v, str) or not v.strip():
         raise AgentConfigError(f"agent {agent}: memory.shared.{key} must be a non-empty string")
     return v.strip()
+
+
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _warn_plain_http(agent: str, endpoint: str) -> None:
+    """A plain ``http://`` endpoint off this machine sends ``X-Shockfront-Key`` unencrypted."""
+    parts = urlsplit(endpoint)
+    if parts.scheme.lower() != "http":
+        return
+    try:
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        host = ""
+    if host not in _LOCAL_HOSTS:
+        logger.warning(
+            "agent %s: memory.shared.endpoint uses plain http:// to %s; the Shockfront key "
+            "would travel unencrypted (use https://)",
+            agent,
+            host or "an unknown host",
+        )
 
 
 def _parse_read(agent: str, raw: object) -> tuple[SharedReadEntry, ...]:
@@ -139,6 +161,7 @@ def parse_shared_config(agent_name: str, raw: object) -> SharedMemoryConfig | No
             f"agent {a}: memory.shared.endpoint must be an http(s) URL, got {endpoint!r}"
         )
     endpoint = endpoint.rstrip("/")
+    _warn_plain_http(a, endpoint)
 
     subject_from = _opt_str(a, raw, "subject_from")
     if subject_from is not None and subject_from.startswith("_"):
@@ -178,7 +201,7 @@ def parse_shared_config(agent_name: str, raw: object) -> SharedMemoryConfig | No
     if not read and not remember_tool:
         logger.warning(
             "agent %s: memory.shared declares neither read entries nor remember_tool; "
-            "it will do nothing",
+            "only rules are read",
             a,
         )
     return cfg
