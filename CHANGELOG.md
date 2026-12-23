@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto): directorio opcional del operador con
+  manifests de integración, mismo formato que `catalog/`. `IntegrationCatalog.discover()` acepta
+  `extra`. Lo incluido gana (un slug repetido se saltea con error), no se aceptan acciones con
+  `handler` y los directorios `..data`/`..<fecha>` de un ConfigMap de Kubernetes se ignoran.
+  Sin la variable el catálogo no cambia.
+
 ## [v0.77.0] - 2026-12-11
 
 ### Added

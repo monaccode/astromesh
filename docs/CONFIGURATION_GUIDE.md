@@ -249,6 +249,15 @@ se refleja en `requires_approval`, se publica en el catálogo y viaja en el even
 
 Ninguno expone valores de credencial, sólo qué claves hace falta entregar.
 
+### Catálogo adicional del operador
+
+`ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto) apunta a un directorio con
+`<slug>/integration.yaml`, el mismo formato que el catálogo incluido, para sumar integraciones sin
+reconstruir el paquete. Reglas: lo incluido gana (un slug repetido se saltea con un error en el
+registro), las acciones con `handler` no se aceptan (sólo pedidos declarados), y si el directorio
+falta se avisa y el runtime arranca igual. Los directorios que empiezan con `.` (los `..data` de un
+ConfigMap de Kubernetes) se ignoran. Sin la variable, el catálogo es el de siempre.
+
 ### Agregar una integración
 
 Una carpeta con un `integration.yaml`. El test de conformidad
