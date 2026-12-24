@@ -132,6 +132,18 @@ spec:
     max_iterations: 5           # Max reasoning iterations before stopping
     timeout_seconds: 120        # Optional; cuts the run (HTTP 504). Use >= 120 or omit
 
+  # --- Run budgets (optional) ---
+  budgets:
+    max_tokens: 20000           # input + output, sub-agents included
+    max_cost_usd: 0.25          # estimated model cost
+    max_duration_s: 90          # wall clock
+    on_exceed: stop_gracefully  # stop_gracefully | summarize | fail
+  # - context._budgets_override (REST) only tightens: min() per limit, never a looser on_exceed.
+  #   Loosening needs allow_on_exceed_override=True from trusted Python code.
+  # - A sub-agent inherits what its caller has left; that effective limit can be 0.
+  # - used.duration_s may exceed max_duration_s with exceeded: false (closing takes time).
+  # - on_exceed: fail is HTTP 422 with usage (agents and workflows), without partial_summary.
+
   # --- Tools ---
   tools:
     - name: lookup_company

@@ -257,6 +257,15 @@ class ToolRegistry:
                     transform_ctx = json_mod.loads(rendered)
                 except Exception as exc:  # noqa: BLE001  (una tool que revienta degrada su llamada, nunca la corrida)
                     return {"error": f"Context transform failed: {exc}"}
+            # Las claves `_` son del runtime (`_budgets_override`, `_provider_override`): el
+            # transform usa argumentos del modelo y no puede ponerlas.
+            if isinstance(transform_ctx, dict):
+                transform_ctx = {
+                    k: v
+                    for k, v in transform_ctx.items()
+                    if not (isinstance(k, str) and k.startswith("_"))
+                }
+            from astromesh.errors import BudgetExceededError
             from astromesh.orchestration.swarm import CLAVE_HANDOFFS, CLAVE_PEDIDO, handoffs_de
 
             # El hijo hereda el contador que puso el runtime (context de la tool,
@@ -272,38 +281,44 @@ class ToolRegistry:
             from astromesh.runtime.uso_subagentes import CLAVE_USO_SUBAGENTES
 
             lista = (context or {}).get(CLAVE_PROPUESTAS)
-            resultado = await self._runtime.run(
-                agent_name,
-                query,
-                session_id=session_id,
-                # La memoria del hijo va en una sesión propia: en la de la persona
-                # duplicaba cada turno (el hijo guardaba el suyo y el padre el mismo).
-                # Pendientes y traza siguen en `session_id`: son de la persona.
-                memoria_session=f"{session_id}::{agent_name}",
-                # Del swarm: lo que el destino guarda es el pedido, no la transcripción.
-                query_memoria=(
-                    arguments[CLAVE_PEDIDO]
-                    if isinstance(arguments.get(CLAVE_PEDIDO), str)
-                    else None
-                ),
-                context=transform_ctx,
-                parent_trace_id=parent_trace_id,
-                connections=(context or {}).get("connections") or {},
-                # `query` lo escribió el MODELO que llamó esta tool, no la
-                # persona. Con el mismo session_id que la corrida humana, un
-                # sub-agente podría auto-confirmarse un pendiente con un "si"
-                # que él mismo redactó (o uno que un documento le sopló vía
-                # prompt injection). Ver Agent.run.
-                desde_humano=False,
-                # La lista de propuestas de la corrida que llamó: lo que el hijo
-                # proponga sale en la respuesta de ESA corrida, con `via`
-                # (`Agent.run`). Un motivo (str) —el padre no podía proponer—
-                # no se hereda: el hijo recibe el suyo, como antes de 0.61.0.
-                propuestas_padre=lista if isinstance(lista, list) else None,
-                # El acumulador de uso del run raíz (lo pone `tool_fn` en
-                # runtime/engine.py): el costo del hijo se factura en el raíz.
-                uso_subagentes=(context or {}).get(CLAVE_USO_SUBAGENTES),
-            )
+            try:
+                resultado = await self._runtime.run(
+                    agent_name,
+                    query,
+                    session_id=session_id,
+                    # La memoria del hijo va en una sesión propia: en la de la persona
+                    # duplicaba cada turno (el hijo guardaba el suyo y el padre el mismo).
+                    # Pendientes y traza siguen en `session_id`: son de la persona.
+                    memoria_session=f"{session_id}::{agent_name}",
+                    # Del swarm: lo que el destino guarda es el pedido, no la transcripción.
+                    query_memoria=(
+                        arguments[CLAVE_PEDIDO]
+                        if isinstance(arguments.get(CLAVE_PEDIDO), str)
+                        else None
+                    ),
+                    context=transform_ctx,
+                    parent_trace_id=parent_trace_id,
+                    connections=(context or {}).get("connections") or {},
+                    # `query` lo escribió el MODELO que llamó esta tool, no la
+                    # persona. Con el mismo session_id que la corrida humana, un
+                    # sub-agente podría auto-confirmarse un pendiente con un "si"
+                    # que él mismo redactó (o uno que un documento le sopló vía
+                    # prompt injection). Ver Agent.run.
+                    desde_humano=False,
+                    # La lista de propuestas de la corrida que llamó: lo que el hijo
+                    # proponga sale en la respuesta de ESA corrida, con `via`
+                    # (`Agent.run`). Un motivo (str) —el padre no podía proponer—
+                    # no se hereda: el hijo recibe el suyo, como antes de 0.61.0.
+                    propuestas_padre=lista if isinstance(lista, list) else None,
+                    # El acumulador de uso del run raíz (lo pone `tool_fn` en
+                    # runtime/engine.py): el costo del hijo se factura en el raíz.
+                    uso_subagentes=(context or {}).get(CLAVE_USO_SUBAGENTES),
+                )
+            except BudgetExceededError as exc:
+                # El presupuesto de un sub-agente (`on_exceed: fail`) es un fallo de
+                # esta tool, no de la corrida que lo llamó: su gasto ya quedó en el
+                # acumulador y el padre chequea su propio presupuesto.
+                return {"success": False, "error": str(exc)}
             # La observación vuelve al modelo que llamó esta tool y se `str()`-ifica
             # ENTERA dentro de su historia (`ReActPattern`, orchestration/patterns.py).
             # El resultado de un agente trae `steps` y `trace`, o sea el prompt y la

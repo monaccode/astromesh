@@ -7,6 +7,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from astromesh.api.usage import usage_from_trace
 from astromesh.errors import (
     AgentRunTimeout,
+    BudgetExceededError,
     ProviderBlockedError,
     SharedMemoryUnavailableError,
 )
@@ -128,7 +129,7 @@ async def _run_and_stream(
             await run_task
         except asyncio.CancelledError:
             pass
-        except (ProviderBlockedError, SharedMemoryUnavailableError):
+        except (BudgetExceededError, ProviderBlockedError, SharedMemoryUnavailableError):
             # Not a crash: the same exception is handled right below.
             pass
         except Exception:
@@ -138,6 +139,17 @@ async def _run_and_stream(
 
     try:
         result = await run_task
+    except BudgetExceededError as e:
+        await manager.send_message(
+            {
+                "type": "error",
+                **e.payload(),
+                "message": str(e),
+                "usage": usage_from_trace(e.trace),
+            },
+            websocket,
+        )
+        return
     except AgentRunTimeout as e:
         await manager.send_message(
             {
@@ -190,6 +202,8 @@ async def _run_and_stream(
             "propuestas": result.get("propuestas") or [],
             "blocked": bool(result.get("blocked")),
             "guardrail": result.get("guardrail"),
+            "budget": result.get("budget"),
+            "loop_signals": result.get("loop_signals") or [],
             "pendiente": (
                 {"tool": pendiente["tool"], "argumentos": pendiente["argumentos"]}
                 if pendiente is not None and not pendiente["ok"]
