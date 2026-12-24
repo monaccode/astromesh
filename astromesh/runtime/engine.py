@@ -24,6 +24,7 @@ from astromesh.core.tools import CLAVE_META_TOOL, ToolRegistry
 from astromesh.errors import (
     AgentConfigError,
     AgentRunTimeout,
+    BudgetExceededError,
     ProviderBlockedError,
     ProviderOverrideNotAllowed,
     SharedMemoryUnavailableError,
@@ -58,6 +59,17 @@ from astromesh.orchestration.patterns import (
 )
 from astromesh.orchestration.supervisor import SupervisorPattern
 from astromesh.orchestration.swarm import CLAVE_HANDOFFS, SwarmPattern, handoffs_de
+from astromesh.runtime.budgets import (
+    CLAVE_BUDGETS_OVERRIDE,
+    BudgetStop,
+    BudgetTracker,
+    LoopSignalLog,
+    current_loop_log,
+    inherited_headroom,
+    make_signal,
+    merge_budgets,
+    parse_budgets,
+)
 from astromesh.runtime.confirmacion import (
     Pendientes,
     aviso_confirmacion,
@@ -647,6 +659,15 @@ def build_candidate_provider(block: dict):
             }
         )
     return None
+
+
+SUMMARY_TIMEOUT_S = 30.0
+
+_RESUMEN_PROMPT = (
+    "La ejecución se detuvo porque se alcanzó un presupuesto ({reason}). "
+    "Resumí en pocas frases, en el idioma del usuario, qué se hizo hasta ahora y qué quedó "
+    "pendiente. No llames tools.\n\nPedido original:\n{query}\n\nAvance parcial:\n{parcial}"
+)
 
 
 class AgentRuntime:
@@ -1573,7 +1594,9 @@ class AgentRuntime:
                         f"agent {metadata['name']!r}: prefetch {entrada['name']!r} usa la tool "
                         f"{entrada['tool']!r}, que permissions no permite"
                     )
+        budgets = parse_budgets(spec.get("budgets"), agent=metadata["name"])
         return Agent(
+            budgets=budgets,
             name=metadata["name"],
             version=metadata.get("version", "0.1.0"),
             namespace=metadata.get("namespace", "default"),
@@ -1733,6 +1756,7 @@ class AgentRuntime:
         memoria_session: str | None = None,
         query_memoria: str | None = None,
         uso_subagentes=None,
+        budgets_override: dict | None = None,
     ):
         agent = self._agents.get(agent_name)
         if not agent:
@@ -1750,6 +1774,7 @@ class AgentRuntime:
             memoria_session=memoria_session,
             query_memoria=query_memoria,
             uso_subagentes=uso_subagentes,
+            budgets_override=budgets_override,
         )
 
     def agent_error(self, name: str) -> str | None:
@@ -1910,6 +1935,7 @@ class Agent:
     }
     _bundle = None
     _timeout_seconds: float | None = None
+    _budgets = None
 
     def __init__(
         self,
@@ -1937,7 +1963,9 @@ class Agent:
         bundle=None,
         timeout_seconds: float | None = None,
         skills: list[dict] | None = None,
+        budgets=None,
     ):
+        self._budgets = budgets
         self._timeout_seconds = timeout_seconds
         self.skills = skills or []
         self._presupuesto_tools = presupuesto_tools or {
@@ -1999,6 +2027,185 @@ class Agent:
                 "agent %r: no se pudo leer el índice del bundle", self.name, exc_info=True
             )
             return ""
+
+    async def _cerrar_por_presupuesto(
+        self,
+        senal,
+        *,
+        tracker,
+        log,
+        uso_hijos,
+        tracing,
+        root_span,
+        session_id,
+        mem_session,
+        query_persistir,
+        desde_humano,
+        propuestas,
+        route_kwargs,
+        contados,
+        uso,
+        episodio,
+    ):
+        """Aplica `budgets.on_exceed` al corte y arma la respuesta (en `fail`, levanta)."""
+        from astromesh.observability.tracing import SpanStatus
+
+        modo = tracker.budgets.on_exceed
+        # Lo último que dijo el modelo; los resultados de tools no se muestran como respuesta.
+        parcial = tracker.last_content
+        resumen_estado = None
+        if modo == "summarize":
+            resumen_estado = "fallback"
+            resumen = await self._resumir_corte(
+                senal,
+                tracker=tracker,
+                tracing=tracing,
+                root_span=root_span,
+                query=query_persistir,
+                route_kwargs=route_kwargs,
+                contados=contados,
+                uso=uso,
+            )
+            if resumen:
+                parcial, resumen_estado = resumen, "ok"
+
+        # La señal viaja en la respuesta, la traza y el error: mismas reglas de salida.
+        visible = parcial
+        if parcial and self._guardrails.has_output:
+            visible = self._guardrails.filter_stream(parcial)
+            visible = _BLOQUEADO if visible is None else visible
+        senal.partial_summary = visible
+        senal.metadata["on_exceed"] = modo
+        if resumen_estado is not None:
+            senal.metadata["summary"] = resumen_estado
+        log.record(senal)
+        if modo != "fail":
+            log.record(make_signal("stop", f"run stopped by budget {senal.budget_name}"))
+
+        if desde_humano:
+            pendiente = _PENDIENTES.pendiente(session_id)
+            if pendiente is not None and not pendiente["ok"]:
+                # La persona no llega a ver la propuesta: un "sí" no puede autorizarla.
+                _PENDIENTES.cerrar(session_id)
+        for clave, valor in tracker.usage_attributes(*uso_hijos).items():
+            root_span.set_attribute(clave, valor)
+        root_span.set_attribute("budget.exceeded", True)
+        root_span.set_attribute("budget.exceeded_by", senal.budget_name or "")
+        root_span.set_attribute("budget.reason", senal.reason)
+        usado = tracker.used(*uso_hijos)
+
+        if modo == "fail":
+            root_span.set_attribute("error_message", senal.reason)
+            tracing.finish_span(root_span, status=SpanStatus.ERROR)
+            await episodio("budget_exceeded")
+            raise BudgetExceededError(
+                self.name, senal, used=usado, trace=tracing.to_dict()
+            ) from None
+
+        answer = parcial or f"Run stopped: {senal.reason}"
+        bloqueo = None
+        if parcial and self._guardrails.has_output:
+            try:
+                answer = self._aplicar_guardrails("output", parcial, tracing, root_span)
+            except GuardrailBlocked as exc:
+                bloqueo, answer = exc, exc.message
+        await self._persistir_turno(mem_session, query_persistir, answer, tracing, root_span)
+        await episodio("budget_exceeded")
+        tracing.finish_span(root_span)
+
+        steps = [] if bloqueo else [dict(paso) for paso in tracker.tool_steps]
+        if self._guardrails.has_output:
+            for paso in steps:
+                observacion = paso["observation"]
+                if isinstance(observacion, str) and observacion:
+                    filtrada = self._guardrails.filter_stream(observacion)
+                    paso["observation"] = _BLOQUEADO if filtrada is None else filtrada
+        salida = {
+            "answer": answer,
+            "steps": steps,
+            "blocked": bloqueo is not None,
+            "guardrail": bloqueo.as_dict() if bloqueo else None,
+            "budget": {
+                **tracker.budgets.as_dict(),
+                "exceeded": True,
+                "exceeded_by": senal.budget_name,
+                "reason": senal.reason,
+                "used": usado,
+            },
+            "loop_signals": log.as_list(),
+            "propuestas": propuestas if isinstance(propuestas, list) else [],
+        }
+        if self._output_schema:
+            salida["data"] = None
+            salida["data_error"] = "budget exceeded"
+        salida["trace"] = tracing.to_dict()
+        return salida
+
+    async def _resumir_corte(
+        self, senal, *, tracker, tracing, root_span, query, route_kwargs, contados, uso
+    ) -> str | None:
+        """Una única llamada final, fuera del presupuesto y acotada en tiempo.
+
+        Best-effort: sin margen, con `cost_limit` agotado o si falla, devuelve None.
+        Deja su span `llm.complete` para que el consumo se facture.
+        """
+        from astromesh.observability.tracing import SpanStatus
+
+        plazo = SUMMARY_TIMEOUT_S
+        if tracker.budgets.max_duration_s is not None:
+            plazo = min(plazo, max(5.0, tracker.budgets.max_duration_s * 0.25))
+        if self._timeout_seconds is not None:
+            plazo = min(plazo, self._timeout_seconds - tracker.elapsed)
+        if plazo <= 0:
+            return None
+        avance = [tracker.last_content] if tracker.last_content else []
+        avance += [
+            f"{p['action']} -> {_truncate(str(p['observation']), 1_000)}"
+            for p in tracker.tool_steps[-5:]
+        ]
+        mensajes = [
+            {
+                "role": "user",
+                "content": _RESUMEN_PROMPT.format(
+                    reason=senal.reason,
+                    query=_truncate(_texto_de(query), 2_000),
+                    parcial=_truncate("\n".join(avance) or "(sin avance registrado)", 6_000),
+                ),
+            }
+        ]
+        span = None
+        try:
+            self._guardrails.check_budget(contados)
+            span = tracing.start_span("llm.complete", parent_span_id=root_span.span_id)
+            span.set_attribute("role", "default")
+            span.set_attribute("budget.summary", True)
+            async with asyncio.timeout(plazo):
+                respuesta = await self._routers["default"].route(
+                    mensajes, tools=None, **route_kwargs
+                )
+            usage = getattr(respuesta, "usage", None) or {}
+            tracker.add_usage(usage, getattr(respuesta, "cost", None))
+            entrada = usage.get("input_tokens", 0) or 0
+            salida = usage.get("output_tokens", 0) or 0
+            uso["input"] += entrada
+            uso["output"] += salida
+            span.set_attribute("input_tokens", entrada)
+            span.set_attribute("output_tokens", salida)
+            span.set_attribute("cached_tokens", usage.get("cache_read_input_tokens", 0))
+            for clave in ("model", "provider", "latency_ms", "cost"):
+                span.set_attribute(clave, getattr(respuesta, clave, None))
+            tracing.finish_span(span)
+            texto = getattr(respuesta, "content", None)
+            return texto.strip() if isinstance(texto, str) and texto.strip() else None
+        except Exception:
+            if span is not None:
+                tracing.finish_span(span, status=SpanStatus.ERROR)
+            logger.warning(
+                "agent %r: no se pudo resumir el avance tras el corte por presupuesto",
+                self.name,
+                exc_info=True,
+            )
+            return None
 
     def _aplicar_guardrails(self, direction, text, tracing, root_span):
         """Corre las reglas de una dirección dentro de su span; levanta GuardrailBlocked.
@@ -2087,6 +2294,7 @@ class Agent:
         memoria_session: str | None = None,
         query_memoria: str | None = None,
         uso_subagentes: tuple[UsoSubagentes, tuple[str, ...]] | None = None,
+        budgets_override: dict | None = None,
     ):
         """`memoria_session`: dónde guarda y lee memoria la corrida (por defecto
         `session_id`; un sub-agente usa una propia, ver `ToolRegistry.execute`).
@@ -2122,6 +2330,35 @@ class Agent:
             tracing.subagentes = acumulador.trazas
         run_id = root_span.span_id
         uso_hijos = {CLAVE_USO_SUBAGENTES: (acumulador, (*linaje, run_id))}
+
+        # Presupuestos (spec.budgets + override del control plane) y loop_signals.
+        # Se parsean antes del try: un override inválido es un error del llamador.
+        override_raw = (
+            budgets_override
+            if budgets_override is not None
+            else (context or {}).get(CLAVE_BUDGETS_OVERRIDE)
+            if isinstance(context, dict)
+            else None
+        )
+        budgets = merge_budgets(self._budgets, override_raw)
+        # Un sub-agente no puede gastar más de lo que le queda a quien lo llamó.
+        herencia = inherited_headroom.get() if es_subagente else None
+        if herencia is not None:
+            budgets = merge_budgets(budgets, herencia())
+        tracker = BudgetTracker(budgets) if budgets is not None and budgets.active else None
+
+        def _uso_hijos_budget() -> tuple[int, float]:
+            return acumulador.uso_bajo(run_id) if tracker is not None else (0, 0.0)
+
+        herencia_token = (
+            inherited_headroom.set(lambda: tracker.headroom(*_uso_hijos_budget()))
+            if tracker is not None
+            else None
+        )
+        log = LoopSignalLog(root_span=root_span)
+        log_token = current_loop_log.set(log)
+        corte_budget: BudgetStop | None = None
+        rol_previo: str | None = None
 
         def _tokens_hijos() -> int:
             if self._guardrails.cost_limit is None:
@@ -2426,7 +2663,26 @@ class Agent:
                 route_kwargs["provider_override"] = (override_name, override_provider)
 
             async def model_fn(messages, tools, role=None):
-                nonlocal contados, corte
+                nonlocal contados, corte, corte_budget, rol_previo
+                rol_actual = role or "default"
+                if rol_previo is not None and rol_previo != rol_actual:
+                    log.record(
+                        make_signal(
+                            "phase_change",
+                            f"model role changed from {rol_previo!r} to {rol_actual!r}",
+                            metadata={"from": rol_previo, "to": rol_actual},
+                        )
+                    )
+                rol_previo = rol_actual
+                if corte_budget is not None:
+                    # Ya cortado: toda llamada siguiente vuelve a cortar aunque el
+                    # patrón se haya tragado la primera.
+                    raise corte_budget
+                if tracker is not None:
+                    senal = tracker.check(*_uso_hijos_budget())
+                    if senal is not None:
+                        corte_budget = BudgetStop(senal)
+                        raise corte_budget
                 # `cost_limit`: se chequea antes de gastar; la llamada que cruza
                 # el límite se completa. Una vez cortado, toda llamada siguiente
                 # vuelve a levantar aunque el patrón se haya tragado la primera.
@@ -2444,6 +2700,12 @@ class Agent:
                 llm_span.set_attribute("resolved_role", resolved_role or "default")
                 try:
                     response = await router.route(full_messages, tools=tools, **route_kwargs)
+                    if tracker is not None:
+                        tracker.add_usage(
+                            getattr(response, "usage", None), getattr(response, "cost", None)
+                        )
+                        if isinstance(getattr(response, "content", None), str) and response.content:
+                            tracker.last_content = response.content
                     contados += self._guardrails.tokens_of(getattr(response, "usage", None))
                     # Fase 4.4c: attribute the outbound provider-request bytes to this agent.
                     try:
@@ -2545,6 +2807,13 @@ class Agent:
                 if tool_def is not None and tool_def.needs_confirmation:
                     rechazo = gate(_PENDIENTES, session_id, name, args)
                     if rechazo is not None:
+                        log.record(
+                            make_signal(
+                                "pause_for_approval",
+                                f"tool {name!r} requires human confirmation",
+                                metadata={"tool": name},
+                            )
+                        )
                         return rechazo
 
                 # One id per call so a consumer can pair the result with its call.
@@ -2624,6 +2893,10 @@ class Agent:
                     # (`ToolRegistry.execute`). Eso también es un fallo.
                     ok = not (isinstance(observation, dict) and observation.get("success") is False)
                     _emit(on_event, {"type": "tool_result", "id": call_id, "ok": ok})
+                    if tracker is not None:
+                        tracker.tool_steps.append(
+                            {"action": name, "action_input": args, "observation": observation}
+                        )
                     return observation
                 except asyncio.CancelledError:
                     tool_span.set_attribute("cancelled", True)
@@ -2644,49 +2917,73 @@ class Agent:
                 {"pattern": self._orchestration_config.get("pattern", "react")},
                 parent_span_id=root_span.span_id,
             )
+            result = None
+            plazo_budget = None
             try:
                 async with asyncio.timeout(self._timeout_seconds) as plazo:
-                    result = await self._pattern.execute(
-                        query=query,
-                        # El context del llamador viaja al patrón dentro del dict que ya
-                        # va, bajo una clave reservada — misma convención que
-                        # `_history_messages`. Antes se perdía acá: sólo llegaba a
-                        # renderizar el prompt, así que un patrón no podía leer los
-                        # parámetros de la invocación.
-                        #
-                        # Va filtrado: las claves `_` son del runtime, no del llamador, y
-                        # `_provider_override` lleva una API key. Ver `_public_caller_context`.
-                        context=(
-                            {
-                                **memory_context,
-                                "_caller_context": _public_caller_context(context),
-                                # Handoffs encadenados del swarm (lo pone la rama AGENT
-                                # de `ToolRegistry.execute` en el context del hijo).
-                                CLAVE_HANDOFFS: handoffs,
-                            }
-                            if isinstance(memory_context, dict)
-                            else memory_context
-                        ),
-                        model_fn=model_fn,
-                        tool_fn=tool_fn,
-                        tools=tool_schemas,
-                        max_iterations=max_iterations,
-                    )
+                    restante = tracker.remaining_s() if tracker is not None else None
+                    if restante is not None and restante <= 0:
+                        raise BudgetStop(tracker.duration_signal())
+                    # max_duration_s: lo que queda del presupuesto de tiempo cancela el
+                    # patrón (y la llamada al modelo en vuelo). Con None no vence nunca.
+                    async with asyncio.timeout(restante) as plazo_budget:
+                        result = await self._pattern.execute(
+                            query=query,
+                            # El context del llamador viaja al patrón dentro del dict que ya
+                            # va, bajo una clave reservada — misma convención que
+                            # `_history_messages`. Antes se perdía acá: sólo llegaba a
+                            # renderizar el prompt, así que un patrón no podía leer los
+                            # parámetros de la invocación.
+                            #
+                            # Va filtrado: las claves `_` son del runtime, no del llamador, y
+                            # `_provider_override` lleva una API key. Ver `_public_caller_context`.
+                            context=(
+                                {
+                                    **memory_context,
+                                    "_caller_context": _public_caller_context(context),
+                                    # Handoffs encadenados del swarm (lo pone la rama AGENT
+                                    # de `ToolRegistry.execute` en el context del hijo).
+                                    CLAVE_HANDOFFS: handoffs,
+                                }
+                                if isinstance(memory_context, dict)
+                                else memory_context
+                            ),
+                            model_fn=model_fn,
+                            tool_fn=tool_fn,
+                            tools=tool_schemas,
+                            max_iterations=max_iterations,
+                        )
+            except BudgetStop as parada:
+                corte_budget = corte_budget or parada
             except GuardrailBlocked:
                 tracing.finish_span(orch_span, status=SpanStatus.ERROR)
                 raise
             except TimeoutError:
-                tracing.finish_span(orch_span, status=SpanStatus.ERROR)
-                if plazo.expired():
-                    raise AgentRunTimeout(self.name, self._timeout_seconds) from None
-                raise
+                # Gana el plazo que venció primero: el del presupuesto aplica
+                # `on_exceed`; el de `orchestration.timeout_seconds` sigue siendo 504.
+                if corte_budget is None:
+                    if plazo_budget is not None and plazo_budget.expired() and not plazo.expired():
+                        corte_budget = BudgetStop(tracker.duration_signal())
+                    else:
+                        tracing.finish_span(orch_span, status=SpanStatus.ERROR)
+                        if plazo.expired():
+                            raise AgentRunTimeout(self.name, self._timeout_seconds) from None
+                        raise
             except Exception:
                 # Glyph convierte el error de una capacidad en el suyo y
                 # reintenta; si lo que falló fue el presupuesto, es un rechazo.
-                if corte is not None:
-                    tracing.finish_span(orch_span, status=SpanStatus.ERROR)
-                    raise corte from None
-                raise
+                if corte_budget is None:
+                    if corte is not None:
+                        tracing.finish_span(orch_span, status=SpanStatus.ERROR)
+                        raise corte from None
+                    raise
+            except BaseExceptionGroup:
+                # Un patrón con TaskGroup (parallel_fan_out) envuelve el `BudgetStop`.
+                if corte_budget is None:
+                    raise
+            if corte_budget is not None:
+                tracing.finish_span(orch_span, status=SpanStatus.ERROR)
+                raise corte_budget
             if corte is not None:
                 tracing.finish_span(orch_span, status=SpanStatus.ERROR)
                 raise corte
@@ -2779,6 +3076,12 @@ class Agent:
 
             if self._guardrails.cost_limit is not None:
                 root_span.set_attribute("guardrail.tokens_counted", contados + _tokens_hijos())
+            if tracker is not None:
+                for clave, valor in tracker.usage_attributes(*_uso_hijos_budget()).items():
+                    root_span.set_attribute(clave, valor)
+                root_span.set_attribute("budget.exceeded", False)
+            if result.get("answer") == "Max iterations reached":
+                log.record(make_signal("stop", "max_iterations reached"))
             tracing.finish_span(root_span)
             if self._output_schema:
                 data, data_error = build_data(respuesta_sin_aviso, self._output_schema)
@@ -2790,6 +3093,14 @@ class Agent:
 
             result["blocked"] = False
             result["guardrail"] = None
+            if tracker is not None:
+                result["budget"] = {
+                    **tracker.budgets.as_dict(),
+                    "exceeded": False,
+                    "used": tracker.used(*_uso_hijos_budget()),
+                }
+            if tracker is not None or log.signals:
+                result["loop_signals"] = log.as_list()
             result["trace"] = tracing.to_dict()
             # La de un hijo con `propuestas_padre` ya está en la respuesta del
             # padre: devolverla también la duplicaría.
@@ -2839,6 +3150,25 @@ class Agent:
                 rechazo["data_error"] = "blocked by guardrail"
             rechazo["trace"] = tracing.to_dict()
             return rechazo
+
+        except BudgetStop as parada:
+            return await self._cerrar_por_presupuesto(
+                parada.signal,
+                tracker=tracker,
+                log=log,
+                uso_hijos=_uso_hijos_budget(),
+                tracing=tracing,
+                root_span=root_span,
+                session_id=session_id,
+                mem_session=mem_session,
+                query_persistir=query_persistir,
+                desde_humano=desde_humano,
+                propuestas=propuestas if propuestas_padre is None else [],
+                route_kwargs=route_kwargs,
+                contados=contados + _tokens_hijos(),
+                uso=uso,
+                episodio=_episodio,
+            )
 
         except AgentRunTimeout:
             logger.warning(
@@ -2910,6 +3240,9 @@ class Agent:
             await _episodio("error", con_query=entrada_filtrada)
             raise
         finally:
+            current_loop_log.reset(log_token)
+            if herencia_token is not None:
+                inherited_headroom.reset(herencia_token)
             # Barre lo que `habilitar` dejó confirmado y sin usar (la persona
             # dijo que sí pero el modelo nunca llamó la tool en esta corrida) —
             # `tool_fn` ya consume al usar, esto es sólo el resto. Mira el

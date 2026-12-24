@@ -49,3 +49,23 @@ class UsoSubagentes:
                     }
                 )
         return total
+
+    def uso_bajo(self, run_id: str) -> tuple[int, float]:
+        """(tokens input+output, costo USD) de las llamadas al modelo de los
+        descendientes de run_id, para los presupuestos de spec.budgets."""
+        tokens = 0
+        costo = 0.0
+        for linaje, traza in zip(self._linajes, self.trazas, strict=True):
+            if run_id not in linaje:
+                continue
+            for span in traza.get("spans", []):
+                attrs = span.get("attributes", {}) if isinstance(span, dict) else {}
+                if not isinstance(attrs, dict) or "input_tokens" not in attrs:
+                    continue
+                tokens += int(attrs.get("input_tokens", 0) or 0) + int(
+                    attrs.get("output_tokens", 0) or 0
+                )
+                c = attrs.get("cost")
+                if isinstance(c, int | float) and not isinstance(c, bool):
+                    costo += float(c)
+        return tokens, costo

@@ -408,6 +408,37 @@ Pattern behavior (since core 0.65.0):
 - A plan has at most 6 steps and a fan-out at most 4 subtasks. `parallel_fan_out` cancels the remaining subtasks when one fails.
 - `supervisor` needs at least one `type: agent` tool, and offers the model only those tools.
 
+### `spec.budgets`
+
+Optional per-run ceilings. Without it (and without an override) a run behaves as before.
+
+```yaml
+spec:
+  budgets:
+    max_tokens: 20000
+    max_cost_usd: 0.25
+    max_duration_s: 90
+    on_exceed: summarize
+```
+
+| Field | Description |
+|-------|-------------|
+| `max_tokens` | Integer >= 1. Input + output tokens of every model call, sub-agents included. |
+| `max_cost_usd` | Number > 0. Estimated cost; a model with no pricing counts as 0. |
+| `max_duration_s` | Number > 0. Wall clock from the start of the run. It cancels the orchestration and the in-flight model call. |
+| `on_exceed` | `stop_gracefully` (default), `summarize` or `fail`. |
+
+- Tokens and cost are checked before each model call, so the call that crosses the limit completes. A run whose last call crosses it returns normally, with `budget.used` above the limit.
+- `stop_gracefully` returns the last text the model produced (or `Run stopped: …`) and the tool calls already made.
+- `summarize` makes one extra model call **outside the budget** (at most 30 s; with `max_duration_s`, 25% of it with a 5 s floor) and falls back to the partial text if it fails or there is no time left.
+- `fail` raises `BudgetExceededError`: HTTP `422` `{"error": "budget_exceeded", "budget_name", "limit", "actual", "used", "usage", …}`; on the WebSocket, an `error` event. It is 422 rather than 429 so that clients do not retry and spend the budget again.
+- If `orchestration.timeout_seconds` expires first the run still ends with HTTP `504`. `max_duration_s` covers memory, RAG and prefetch in its clock, but only interrupts the orchestration.
+- A sub-agent inherits the tokens and cost its caller has left (parallel sub-agents each see the whole remainder). A sub-agent's own `fail` is a failed tool call, not a failed run.
+
+**Tenant override.** `AgentRuntime.run(..., budgets_override={...})`, or `context._budgets_override` on `POST /v1/agents/{name}/run`. Numeric limits combine with `min`, so the override cannot raise what the YAML says; `on_exceed` wins if declared. A control plane that sets it must drop any caller-supplied value. Invalid values are HTTP `400`, and so is using it on an agent with `spec.chain`.
+
+**Response.** `budget` holds the effective limits, `exceeded` and `used`. `loop_signals` lists `budget_exceeded`, `stop` (budget cut or `max_iterations`), `pause_for_approval` (a tool waiting for confirmation) and `phase_change` (the model role changed).
+
 ### `spec.tools`
 
 Each tool is an object in the `tools` array:

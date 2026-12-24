@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `spec.budgets` en el YAML del agente: `max_tokens`, `max_cost_usd`, `max_duration_s` y
+  `on_exceed` (`stop_gracefully` por defecto, `summarize`, `fail`). El gasto de los sub-agentes
+  cuenta y ellos heredan lo que queda. El control plane puede bajar los techos por corrida con
+  `budgets_override` o la clave `_budgets_override` del context (`min` por límite).
+- `loop_signals` (`budget_exceeded`, `stop`, `pause_for_approval`, `phase_change`) en el resultado,
+  en eventos `loop_signal` del span `agent.run`, en `AgentRunResponse` (junto con `budget`) y en el
+  `done` del WebSocket. `on_exceed: fail` levanta `BudgetExceededError` (HTTP 422,
+  `error: budget_exceeded`). Sin `budgets` ni override no hay cortes nuevos.
 - `ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto): directorio opcional del operador con
   manifests de integración, mismo formato que `catalog/`. `IntegrationCatalog.discover()` acepta
   `extra`. Lo incluido gana (un slug repetido se saltea con error), no se aceptan acciones con

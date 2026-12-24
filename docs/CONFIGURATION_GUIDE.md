@@ -132,6 +132,13 @@ spec:
     max_iterations: 5           # Max reasoning iterations before stopping
     timeout_seconds: 120        # Optional; cuts the run (HTTP 504). Use >= 120 or omit
 
+  # --- Run budgets (optional) ---
+  budgets:
+    max_tokens: 20000           # input + output, sub-agents included
+    max_cost_usd: 0.25          # estimated model cost
+    max_duration_s: 90          # wall clock
+    on_exceed: stop_gracefully  # stop_gracefully | summarize | fail
+
   # --- Tools ---
   tools:
     - name: lookup_company

@@ -218,6 +218,34 @@
             }
           }
         },
+        "budgets": {
+          "type": "object",
+          "description": "Per-run ceilings for tokens, cost and wall-clock time, sub-agents included.",
+          "additionalProperties": false,
+          "properties": {
+            "max_tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Input + output tokens. Checked before each model call: the call that crosses it completes."
+            },
+            "max_cost_usd": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Estimated model cost in USD. Models without pricing count as 0."
+            },
+            "max_duration_s": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Wall-clock seconds. Cancels the orchestration (and the in-flight model call) when it expires."
+            },
+            "on_exceed": {
+              "type": "string",
+              "enum": ["stop_gracefully", "summarize", "fail"],
+              "default": "stop_gracefully",
+              "description": "stop_gracefully returns what there is; summarize makes one extra model call; fail raises budget_exceeded (HTTP 422)."
+            }
+          }
+        },
         "a2a": {
           "type": "object",
           "description": "A2A exposure, read by Astromesh Nexus (the core runtime ignores it).",

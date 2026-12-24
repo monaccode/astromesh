@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from astromesh.errors import (
     AgentRunTimeout,
+    BudgetExceededError,
     ProviderBlockedError,
     model_provider_error_payload,
 )
@@ -191,6 +192,8 @@ async def run_workflow(name: str, request: WorkflowRunRequest):
     trigger = request.trigger or {"query": request.query}
     try:
         result = await _engine.run(name, trigger=trigger)
+    except BudgetExceededError as e:
+        raise HTTPException(status_code=422, detail=e.payload()) from e
     except AgentRunTimeout as e:
         raise HTTPException(
             status_code=504,

@@ -10,12 +10,14 @@ from astromesh.api.usage import usage_from_trace
 from astromesh.errors import (
     AgentConfigError,
     AgentRunTimeout,
+    BudgetExceededError,
     ModelProviderError,
     ProviderBlockedError,
     ProviderOverrideNotAllowed,
     SharedMemoryUnavailableError,
     model_provider_error_payload,
 )
+from astromesh.runtime.budgets import CLAVE_BUDGETS_OVERRIDE, parse_budgets
 
 
 def _steps_to_dicts(steps: list | None) -> list[dict]:
@@ -102,6 +104,11 @@ class AgentRunResponse(BaseModel):
     #: de rechazo y `guardrail` dice qué regla y por qué (sin el contenido).
     blocked: bool = False
     guardrail: dict | None = None
+    #: Presupuestos efectivos y consumo (`spec.budgets` / `_budgets_override`).
+    #: None si la corrida no tenía presupuesto.
+    budget: dict | None = None
+    #: Señales del loop: stop, pause_for_approval, phase_change, budget_exceeded.
+    loop_signals: list[dict] = []
 
 
 @router.get("/agents")
@@ -279,10 +286,13 @@ def _construir_chain(wf_result, agent_name: str, grafo: dict) -> dict:
 
 
 # `_`-prefixed context keys are reserved for the runtime (`_provider_override` carries an API key
-# and bypasses the model routers). A request body must never set them, with one exception:
+# and bypasses the model routers). A request body must never set them, with two exceptions:
 # `_nexus_run_token`, the per-run credential Nexus mints and sends in the body context of this
-# route (Nexus drops any caller-supplied value before injecting its own).
-_CALLER_RESERVED_KEYS = frozenset({"_nexus_run_token"})
+# route (Nexus drops any caller-supplied value before injecting its own), and
+# `_budgets_override`, the tenant's ceilings. The override can only lower the YAML's numeric
+# limits (`min`), but it can change `on_exceed`, so a control plane that sets it must drop
+# caller-supplied values too.
+_CALLER_RESERVED_KEYS = frozenset({"_nexus_run_token", CLAVE_BUDGETS_OVERRIDE})
 
 
 def _caller_context(raw: dict | None) -> dict:
@@ -319,6 +329,19 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
             status_code=400,
             detail=ProviderOverrideNotAllowed(agent_name, reason="chain").payload(),
         )
+    budgets_override = (request.context or {}).get(CLAVE_BUDGETS_OVERRIDE)
+    if budgets_override is not None:
+        # Antes del `try`: un ValueError de abajo saldría como 404.
+        try:
+            parse_budgets(budgets_override, source=CLAVE_BUDGETS_OVERRIDE)
+        except AgentConfigError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        # Los pasos de una cadena no reciben context: el techo se perdería en silencio.
+        if tiene_cadena and engine is not None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{CLAVE_BUDGETS_OVERRIDE} is not supported for agents with spec.chain",
+            )
     try:
         context = _caller_context(request.context)
 
@@ -379,7 +402,15 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
             propuestas=result.get("propuestas") or [],
             blocked=bool(result.get("blocked")),
             guardrail=result.get("guardrail"),
+            budget=result.get("budget"),
+            loop_signals=result.get("loop_signals") or [],
         )
+    except BudgetExceededError as e:
+        # 422 y no 429: un cliente que reintenta solo volvería a gastar el presupuesto.
+        raise HTTPException(
+            status_code=422,
+            detail={**e.payload(), "usage": usage_from_trace(e.trace)},
+        ) from e
     except AgentRunTimeout as e:
         raise HTTPException(
             status_code=504,

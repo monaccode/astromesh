@@ -10,7 +10,7 @@ from jinja2 import BaseLoader, StrictUndefined, Undefined
 from jinja2.exceptions import UndefinedError
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-from astromesh.errors import AgentRunTimeout, ProviderBlockedError
+from astromesh.errors import AgentRunTimeout, BudgetExceededError, ProviderBlockedError
 from astromesh.workflow.models import StepResult, StepSpec, StepStatus, StepType
 
 
@@ -87,7 +87,7 @@ class StepExecutor:
                 if step.when is not None:
                     result.condition_matched = True
                 return result
-            except (AgentRunTimeout, ProviderBlockedError):
+            except (AgentRunTimeout, BudgetExceededError, ProviderBlockedError):
                 # El plazo de la corrida del agente no es el del paso: no se
                 # reintenta ni se baja a estado; sube para que la ruta responda 504.
                 # Un bloqueo de política (ProviderBlockedError) tampoco: reintentarlo
@@ -191,7 +191,7 @@ class StepExecutor:
         sub_results: dict[str, StepResult] = {}
 
         for crudo in resultados:
-            if isinstance(crudo, (AgentRunTimeout, ProviderBlockedError)):
+            if isinstance(crudo, (AgentRunTimeout, BudgetExceededError, ProviderBlockedError)):
                 raise crudo
         for sub, crudo in zip(subs, resultados, strict=True):
             # gather(return_exceptions=True): una rama que revienta fuera del
