@@ -17,11 +17,13 @@ Sin `budgets` (y sin override) la corrida se comporta exactamente como antes.
 `budgets_override=` a `AgentRuntime.run` / `Agent.run`, o poner el mismo dict en el
 context bajo la clave reservada `_budgets_override`. Los techos numéricos se
 combinan con `min(spec, override)` cuando ambos existen: un YAML local nunca
-puede levantar el techo que fijó el tenant. `on_exceed` del override prevalece
-si el override lo declara.
+puede levantar el techo que fijó el tenant. Para `on_exceed` gana el más estricto
+(`summarize` < `stop_gracefully` < `fail`); sólo código Python de confianza puede
+aflojarlo, con `allow_on_exceed_override=True`.
 
-**Sub-agentes.** Su gasto cuenta para quien los llamó, y heredan los tokens y el
-costo que a éste le quedan.
+**Sub-agentes.** Su gasto cuenta para quien los llamó (en vivo, llamada por
+llamada), y heredan los tokens y el costo que a éste le quedan y su `on_exceed`
+si es más estricto. El límite efectivo heredado puede ser 0.
 
 **Señales.** Cada corte por presupuesto emite `budget_exceeded` (y `stop` si no es
 `fail`); `stop` también al agotar `max_iterations`, `pause_for_approval` cuando una
@@ -43,6 +45,12 @@ from astromesh.errors import AgentConfigError
 
 ON_EXCEED = ("stop_gracefully", "summarize", "fail")
 DEFAULT_ON_EXCEED = "stop_gracefully"
+#: Cuánto endurece cada modo: un override o una herencia sólo pueden subir.
+SEVERIDAD_ON_EXCEED = {"summarize": 0, "stop_gracefully": 1, "fail": 2}
+#: Cotas de cordura: int64 (OTel, bases), USD y 30 días.
+MAX_TOKENS = 2**63 - 1
+MAX_COST_USD = 1e9
+MAX_DURATION_S = 86_400 * 30
 LIMIT_KEYS = ("max_tokens", "max_cost_usd", "max_duration_s")
 BUDGET_KEYS = frozenset({*LIMIT_KEYS, "on_exceed"})
 
@@ -53,7 +61,42 @@ CLAVE_BUDGETS_OVERRIDE = "_budgets_override"
 
 
 def _numero(valor: Any) -> bool:
-    return isinstance(valor, int | float) and not isinstance(valor, bool) and math.isfinite(valor)
+    if not isinstance(valor, int | float) or isinstance(valor, bool):
+        return False
+    try:
+        return math.isfinite(float(valor))
+    except (OverflowError, ValueError):
+        return False
+
+
+def _non_neg_float(valor: Any) -> float:
+    """El consumo informado por un proveedor o una traza, como float >= 0.
+
+    Lo que no sirve (bool, NaN, inf, negativo, basura) cuenta 0: nunca envenena la
+    suma ni devuelve presupuesto.
+    """
+    if isinstance(valor, bool):
+        return 0.0
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return numero if math.isfinite(numero) and numero > 0 else 0.0
+
+
+def _non_neg_int(valor: Any) -> int:
+    return int(_non_neg_float(valor))
+
+
+def _muestra(valor: Any) -> str:
+    try:
+        return repr(valor)[:100]
+    except ValueError:  # un int de miles de dígitos no se puede imprimir
+        return "<entero demasiado grande>"
+
+
+def _mas_estricto(a: str, b: str) -> str:
+    return max(a, b, key=SEVERIDAD_ON_EXCEED.__getitem__)
 
 
 @dataclass(frozen=True)
@@ -97,17 +140,19 @@ def parse_budgets(
     valores: dict[str, Any] = {}
     if raw.get("max_tokens") is not None:
         v = raw["max_tokens"]
-        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= MAX_TOKENS:
             raise AgentConfigError(
-                f"{donde}.max_tokens={v!r} no es válido; tiene que ser un entero >= 1"
+                f"{donde}.max_tokens={_muestra(v)} no es válido; "
+                f"tiene que ser un entero entre 1 y {MAX_TOKENS}"
             )
         valores["max_tokens"] = v
-    for clave in ("max_cost_usd", "max_duration_s"):
+    for clave, tope in (("max_cost_usd", MAX_COST_USD), ("max_duration_s", MAX_DURATION_S)):
         if raw.get(clave) is not None:
             v = raw[clave]
-            if not _numero(v) or not v > 0:
+            if not _numero(v) or not 0 < v <= tope:
                 raise AgentConfigError(
-                    f"{donde}.{clave}={v!r} no es válido; tiene que ser un número > 0"
+                    f"{donde}.{clave}={_muestra(v)} no es válido; "
+                    f"tiene que ser un número > 0 y <= {tope:g}"
                 )
             valores[clave] = float(v)
     explicito = raw.get("on_exceed") is not None
@@ -122,23 +167,40 @@ def parse_budgets(
     )
 
 
-def merge_budgets(spec: Budgets | None, override: Budgets | dict | None) -> Budgets | None:
-    """Techos efectivos: `min` por límite numérico cuando ambos existen; `on_exceed`
-    del override si lo declara. Un override nunca afloja lo que dice el YAML, y el
-    YAML nunca afloja lo que dice el override."""
+def merge_budgets(
+    spec: Budgets | None,
+    override: Budgets | dict | None,
+    *,
+    allow_on_exceed_override: bool = False,
+) -> Budgets | None:
+    """Techos efectivos: `min` por límite numérico y el `on_exceed` más estricto
+    (`summarize` < `stop_gracefully` < `fail`). Un override nunca afloja lo que dice
+    el YAML, y el YAML nunca afloja lo que dice el override.
+
+    `allow_on_exceed_override=True` deja que el `on_exceed` declarado por el override
+    pise al del YAML. Es sólo para código Python de confianza (el control plane),
+    nunca para algo que llegó en un request.
+    """
     ov = parse_budgets(override, source=CLAVE_BUDGETS_OVERRIDE) if override is not None else None
     if spec is None:
         return ov
     if ov is None:
         return spec
+    # Un `budgets: {}` no declara nada que se pueda aflojar.
+    if not spec.active and not spec.on_exceed_explicit:
+        return ov
     limites: dict[str, Any] = {}
     for clave in LIMIT_KEYS:
         a, b = getattr(spec, clave), getattr(ov, clave)
         limites[clave] = a if b is None else b if a is None else min(a, b)
+    on_exceed, explicito = spec.on_exceed, spec.on_exceed_explicit
     if ov.on_exceed_explicit:
-        on_exceed, explicito = ov.on_exceed, True
-    else:
-        on_exceed, explicito = spec.on_exceed, spec.on_exceed_explicit
+        on_exceed = (
+            ov.on_exceed
+            if allow_on_exceed_override
+            else _mas_estricto(spec.on_exceed, ov.on_exceed)
+        )
+        explicito = True
     return Budgets(**limites, on_exceed=on_exceed, on_exceed_explicit=explicito)
 
 
@@ -185,10 +247,27 @@ class BudgetStop(BaseException):
 
 
 class BudgetTracker:
-    """Consumo de UNA corrida contra sus presupuestos efectivos."""
+    """Consumo de UNA corrida contra sus presupuestos efectivos.
 
-    def __init__(self, budgets: Budgets, *, clock=time.monotonic):
+    `descendientes` devuelve lo gastado por sus sub-agentes (terminados y en vuelo),
+    `al_gastar` publica cada llamada propia para los de arriba y `padre` es el
+    tracker de quien la llamó: su techo se chequea en vivo, así dos sub-agentes
+    concurrentes ven el gasto del otro.
+    """
+
+    def __init__(
+        self,
+        budgets: Budgets,
+        *,
+        clock=time.monotonic,
+        descendientes: Callable[[], tuple[int, float]] | None = None,
+        al_gastar: Callable[[int, float], None] | None = None,
+        padre: BudgetTracker | None = None,
+    ):
         self.budgets = budgets
+        self.padre = padre
+        self._descendientes = descendientes
+        self._al_gastar = al_gastar
         self._clock = clock
         self.started = clock()
         self.tokens = 0
@@ -209,49 +288,76 @@ class BudgetTracker:
 
     def add_usage(self, usage: dict | None, cost: Any) -> None:
         self.llm_calls += 1
+        tokens = 0
         if isinstance(usage, dict):
-            self.tokens += int(usage.get("input_tokens", 0) or 0) + int(
-                usage.get("output_tokens", 0) or 0
+            tokens = _non_neg_int(usage.get("input_tokens")) + _non_neg_int(
+                usage.get("output_tokens")
             )
-        if _numero(cost):
-            self.cost_usd += float(cost)
+        costo = _non_neg_float(cost)
+        self.tokens += tokens
+        self.cost_usd += costo
+        if self._al_gastar is not None:
+            self._al_gastar(tokens, costo)
 
-    def used(self, extra_tokens: int = 0, extra_cost: float = 0.0) -> dict:
-        """Consumo de la corrida, con lo de los sub-agentes en `extra_*`."""
+    def total(self) -> tuple[int, float]:
+        """(tokens, costo) propios más los de los sub-agentes."""
+        tokens, costo = self._descendientes() if self._descendientes else (0, 0.0)
+        return self.tokens + tokens, self.cost_usd + costo
+
+    def used(self) -> dict:
+        tokens, costo = self.total()
         return {
-            "tokens": self.tokens + extra_tokens,
-            "cost_usd": round(self.cost_usd + extra_cost, 6),
+            "tokens": tokens,
+            "cost_usd": round(costo, 6),
             "duration_s": round(self.elapsed, 3),
             "llm_calls": self.llm_calls,
         }
 
-    def headroom(self, extra_tokens: int = 0, extra_cost: float = 0.0) -> Budgets:
-        """Lo que queda de tokens y costo: el techo que hereda un sub-agente.
+    def headroom(self) -> Budgets:
+        """El techo que hereda un sub-agente: lo que queda de tokens y costo (propio o
+        de más arriba, lo que sea menor) y el `on_exceed` más estricto. Con algo
+        agotado no hay `summarize`: sería una llamada fuera del techo del padre.
         El tiempo no se hereda: el plazo del padre ya cancela al hijo."""
         b = self.budgets
+        tokens, costo = self.total()
+        max_tokens = None if b.max_tokens is None else max(0, b.max_tokens - tokens)
+        max_cost = None if b.max_cost_usd is None else max(0.0, b.max_cost_usd - costo)
+        on_exceed = b.on_exceed
+        if self.padre is not None:
+            arriba = self.padre.headroom()
+            max_tokens = min(
+                (v for v in (max_tokens, arriba.max_tokens) if v is not None), default=None
+            )
+            max_cost = min(
+                (v for v in (max_cost, arriba.max_cost_usd) if v is not None), default=None
+            )
+            on_exceed = _mas_estricto(on_exceed, arriba.on_exceed)
+        if on_exceed == "summarize" and (max_tokens == 0 or max_cost == 0):
+            on_exceed = DEFAULT_ON_EXCEED
         return Budgets(
-            max_tokens=None
-            if b.max_tokens is None
-            else max(0, b.max_tokens - self.tokens - extra_tokens),
-            max_cost_usd=None
-            if b.max_cost_usd is None
-            else max(0.0, b.max_cost_usd - self.cost_usd - extra_cost),
+            max_tokens=max_tokens,
+            max_cost_usd=max_cost,
+            on_exceed=on_exceed,
+            on_exceed_explicit=True,
         )
 
-    def check(
-        self, extra_tokens: int = 0, extra_cost: float = 0.0, check_duration: bool = True
-    ) -> LoopSignal | None:
-        """La primera señal de presupuesto excedido, o None. Tokens y costo se
-        chequean antes de gastar (la llamada que cruza el límite se completa)."""
+    def check(self, check_duration: bool = True) -> LoopSignal | None:
+        """La primera señal de presupuesto excedido, propio o heredado, o None.
+        Tokens y costo se chequean antes de gastar (la llamada que cruza el límite
+        se completa)."""
         b = self.budgets
-        tokens = self.tokens + extra_tokens
-        cost = self.cost_usd + extra_cost
+        tokens, cost = self.total()
         if check_duration and b.max_duration_s is not None and self.elapsed >= b.max_duration_s:
             return self._signal("max_duration_s", b.max_duration_s, round(self.elapsed, 3), "s")
         if b.max_tokens is not None and tokens >= b.max_tokens:
             return self._signal("max_tokens", b.max_tokens, tokens, "tokens")
         if b.max_cost_usd is not None and cost >= b.max_cost_usd:
             return self._signal("max_cost_usd", b.max_cost_usd, round(cost, 6), "USD")
+        if self.padre is not None:
+            senal = self.padre.check(check_duration=False)
+            if senal is not None:
+                senal.metadata.update(inherited=True, llm_calls=self.llm_calls)
+                return senal
         return None
 
     def duration_signal(self) -> LoopSignal:
@@ -268,11 +374,12 @@ class BudgetTracker:
             metadata={"llm_calls": self.llm_calls},
         )
 
-    def usage_attributes(self, extra_tokens: int = 0, extra_cost: float = 0.0) -> dict:
+    def usage_attributes(self) -> dict:
         b = self.budgets
+        tokens, costo = self.total()
         attrs: dict[str, Any] = {
-            "budget.tokens_used": self.tokens + extra_tokens,
-            "budget.cost_usd": round(self.cost_usd + extra_cost, 6),
+            "budget.tokens_used": tokens,
+            "budget.cost_usd": round(costo, 6),
             "budget.duration_s": round(self.elapsed, 3),
             "budget.on_exceed": b.on_exceed,
         }
@@ -325,7 +432,5 @@ def record_loop_signal(kind: str, reason: str, **metadata: Any) -> LoopSignal | 
     return log.record(signal)
 
 
-#: En una corrida con presupuesto, "cuánto le queda": lo lee un sub-agente.
-inherited_headroom: ContextVar[Callable[[], Budgets] | None] = ContextVar(
-    "_inherited_budget_headroom", default=None
-)
+#: El tracker de la corrida con presupuesto en curso: de él hereda un sub-agente.
+inherited_budget: ContextVar[BudgetTracker | None] = ContextVar("_inherited_budget", default=None)

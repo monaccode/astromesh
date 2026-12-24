@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from astromesh.api.usage import usage_from_trace
 from astromesh.errors import (
     AgentRunTimeout,
     BudgetExceededError,
@@ -193,7 +194,9 @@ async def run_workflow(name: str, request: WorkflowRunRequest):
     try:
         result = await _engine.run(name, trigger=trigger)
     except BudgetExceededError as e:
-        raise HTTPException(status_code=422, detail=e.payload()) from e
+        raise HTTPException(
+            status_code=422, detail={**e.payload(), "usage": usage_from_trace(e.trace)}
+        ) from e
     except AgentRunTimeout as e:
         raise HTTPException(
             status_code=504,

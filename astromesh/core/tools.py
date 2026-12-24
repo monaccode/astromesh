@@ -257,6 +257,14 @@ class ToolRegistry:
                     transform_ctx = json_mod.loads(rendered)
                 except Exception as exc:  # noqa: BLE001  (una tool que revienta degrada su llamada, nunca la corrida)
                     return {"error": f"Context transform failed: {exc}"}
+            # Las claves `_` son del runtime (`_budgets_override`, `_provider_override`): el
+            # transform usa argumentos del modelo y no puede ponerlas.
+            if isinstance(transform_ctx, dict):
+                transform_ctx = {
+                    k: v
+                    for k, v in transform_ctx.items()
+                    if not (isinstance(k, str) and k.startswith("_"))
+                }
             from astromesh.errors import BudgetExceededError
             from astromesh.orchestration.swarm import CLAVE_HANDOFFS, CLAVE_PEDIDO, handoffs_de
 

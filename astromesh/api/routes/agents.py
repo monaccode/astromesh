@@ -286,13 +286,11 @@ def _construir_chain(wf_result, agent_name: str, grafo: dict) -> dict:
 
 
 # `_`-prefixed context keys are reserved for the runtime (`_provider_override` carries an API key
-# and bypasses the model routers). A request body must never set them, with two exceptions:
+# and bypasses the model routers). A request body must never set them, with one exception:
 # `_nexus_run_token`, the per-run credential Nexus mints and sends in the body context of this
-# route (Nexus drops any caller-supplied value before injecting its own), and
-# `_budgets_override`, the tenant's ceilings. The override can only lower the YAML's numeric
-# limits (`min`), but it can change `on_exceed`, so a control plane that sets it must drop
-# caller-supplied values too.
-_CALLER_RESERVED_KEYS = frozenset({"_nexus_run_token", CLAVE_BUDGETS_OVERRIDE})
+# route (Nexus drops any caller-supplied value before injecting its own). `_budgets_override` is
+# read separately, validated and passed as `budgets_override=`: it can only tighten the YAML.
+_CALLER_RESERVED_KEYS = frozenset({"_nexus_run_token"})
 
 
 def _caller_context(raw: dict | None) -> dict:
@@ -371,11 +369,13 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
             grafo = chain_graph(agent_name, _runtime.agent_configs)
             chain_block = _construir_chain(wf_result, agent_name, grafo)
         else:
+            extra = {} if budgets_override is None else {"budgets_override": budgets_override}
             result = await _runtime.run(
                 agent_name,
                 request.query,
                 request.session_id,
                 context,
+                **extra,
                 connections=request.connections,
                 desde_humano=(request.origen == "humano"),
             )

@@ -225,16 +225,19 @@
           "properties": {
             "max_tokens": {
               "type": "integer",
+              "maximum": 9223372036854775807,
               "minimum": 1,
               "description": "Input + output tokens. Checked before each model call: the call that crosses it completes."
             },
             "max_cost_usd": {
               "type": "number",
+              "maximum": 1000000000,
               "exclusiveMinimum": 0,
               "description": "Estimated model cost in USD. Models without pricing count as 0."
             },
             "max_duration_s": {
               "type": "number",
+              "maximum": 2592000,
               "exclusiveMinimum": 0,
               "description": "Wall-clock seconds. Cancels the orchestration (and the in-flight model call) when it expires."
             },
