@@ -7,11 +7,15 @@ import logging
 
 import pytest
 import yaml
+from fastapi.testclient import TestClient
 
+from astromesh.api import ws as ws_module
+from astromesh.api.main import app
 from astromesh.api.routes import agents as agents_module
+from astromesh.api.routes import workflows as workflows_module
 from astromesh.api.routes.traces import set_collector
 from astromesh.channels.event_bus import ChannelEvent, ChannelEventBus
-from astromesh.observability.collector import Collector, InternalCollector
+from astromesh.observability.collector import Collector, InternalCollector, OTLPCollector
 from astromesh.observability.setup import reset_observability, setup_observability
 from astromesh.observability.tracing import TracingContext
 from astromesh.providers.base import CompletionResponse
@@ -74,10 +78,11 @@ async def _route(messages, tools=None, **kwargs):
 
 
 async def _runtime(tmp_path) -> AgentRuntime:
-    """`parent` has `child` as a tool, and `child` reads the marker from its own tool."""
+    """`child` reads the marker with its own tool. `parent` has `child` as a tool, and
+    `chained` runs it after itself, through `spec.chain`."""
     agents_dir = tmp_path / "config" / "agents"
     agents_dir.mkdir(parents=True)
-    for name in ("parent", "child"):
+    for name in ("parent", "child", "chained"):
         spec = {
             "identity": {"description": name},
             "model": {"primary": {"provider": "ollama", "model": "llama3"}},
@@ -85,6 +90,8 @@ async def _runtime(tmp_path) -> AgentRuntime:
         }
         if name == "parent":
             spec["tools"] = [{"name": "child", "type": "agent", "agent": "child"}]
+        if name == "chained":
+            spec["chain"] = {"on_complete": [{"agent": "child"}]}
         manifest = {
             "apiVersion": "astromesh/v1",
             "kind": "Agent",
@@ -103,7 +110,8 @@ async def _runtime(tmp_path) -> AgentRuntime:
         "read_document", read_document, "Reads a document", {"type": "object", "properties": {}}
     )
     parent._pattern, child._pattern = _Pattern("child"), _Pattern("read_document")
-    for agent in (parent, child):
+    runtime._agents["chained"]._pattern = _Pattern()
+    for agent in runtime._agents.values():
         agent._routers["default"].route = _route
     return runtime
 
@@ -183,6 +191,72 @@ async def test_every_kind_of_run(tmp_path, monkeypatch, value):
     expect("child")
 
 
+@pytest.mark.parametrize("value", ["on", "off"])
+async def test_websocket_run(tmp_path, monkeypatch, value):
+    _set(monkeypatch, value)
+    monkeypatch.setattr(ws_module, "_runtime", await _runtime(tmp_path))
+    recorder = _Recorder()
+    set_collector(recorder)
+    with TestClient(app).websocket_connect("/v1/ws/agent/child?session_id=s1") as ws:
+        ws.send_json({"query": "hello"})
+        while (event := ws.receive_json())["type"] != "done":
+            assert event["type"] != "error", event
+    assert recorder.agents == (["child"] if value == "on" else [])
+
+
+@pytest.mark.parametrize("value", ["on", "off"])
+async def test_otlp_export(tmp_path, monkeypatch, value):
+    pytest.importorskip("opentelemetry.sdk")
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+
+    class _Telemetry:
+        def get_tracer(self):
+            return provider.get_tracer("test")
+
+        def flush(self):
+            provider.force_flush()
+
+    _set(monkeypatch, value)
+    runtime = await _runtime(tmp_path)
+    set_collector(OTLPCollector(telemetry_manager=_Telemetry()))
+    await runtime.run("child", "hello", "s1")
+    exported = "".join(str(dict(s.attributes)) for s in exporter.get_finished_spans())
+    assert (MARKER in exported) is (value == "on")
+    assert bool(exporter.get_finished_spans()) is (value == "on")
+
+
+async def test_chain_run_state_is_not_covered(tmp_path, client, monkeypatch):
+    """Documented limit: the run store keeps each step's result, trace included, and serves it."""
+    _set(monkeypatch, "off")
+    runtime = await _runtime(tmp_path)
+    engine = WorkflowEngine(
+        workflows_dir=str(tmp_path / "none"), runtime=runtime, tool_registry=None
+    )
+    await engine.bootstrap()
+    for spec in runtime.compiled_chains().values():
+        engine.register_workflow(spec)
+    monkeypatch.setattr(agents_module, "_runtime", runtime)
+    monkeypatch.setattr(workflows_module, "_engine", engine)
+    monkeypatch.setattr(app.state, "workflow_engine", engine)
+
+    run = await client.post("/v1/agents/chained/run", json={"query": "hello"})
+    assert run.status_code == 200, run.text
+    chain = run.json()["chain"]
+    assert chain["status"] == "completed"
+
+    stored = (await client.get(f"/v1/workflows/runs/{chain['run_id']}")).json()
+    assert stored["status"] == "completed"
+    step = stored["context"]["steps"]["chained__child"]["output"]
+    assert MARKER in str(step["trace"])
+    assert (await client.get("/v1/traces/")).json() == {"traces": []}
+
+
 @pytest.mark.parametrize(("value", "warns"), [("disabled", True), ("off", False), (None, False)])
 def test_unrecognised_value_warns_at_startup(monkeypatch, caplog, value, warns):
     _set(monkeypatch, value)
@@ -231,3 +305,10 @@ async def test_evicting_an_old_trace_keeps_a_newer_one_with_the_same_id():
     await collector.emit_trace(_trace("last", "x"))  # evicts the parent
     assert await collector.get_trace("shared") is None
     assert set(collector._index) == {"other", "last"}
+
+
+async def test_no_limit_keeps_every_trace():
+    collector = InternalCollector(max_traces=None)
+    for trace_id in ("a", "b"):
+        await collector.emit_trace(_trace(trace_id, "x"))
+    assert await collector.get_trace("a") is not None

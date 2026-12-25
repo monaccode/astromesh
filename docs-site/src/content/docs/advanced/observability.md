@@ -230,13 +230,20 @@ Restart the runtime after changing it. With traces off:
   sub-agents, workflow steps and failed runs. `/v1/traces` answers an empty list.
 - `GET /v1/channels/events` still streams channel messages live, but does not keep them to replay
   on connect. Messages that arrive while a client reconnects are not shown to it.
+  Delivery status events are still kept, with the phone number of the recipient.
 - The trace in the response of a run still reaches its caller, and metrics are still exported.
 
 An unrecognised value also turns traces off, and logs a warning at startup.
 
-This variable does not cover the stores a run needs to work, which still hold text: agent memory,
-workflow run state, and a tool call waiting for confirmation. Logs can also include the text of an
-error message.
+:::caution
+**Workflows, and agents with `spec.chain`, are not covered.** Their run state keeps the input and the
+full result of every step, including the trace of each agent step. It stays after the run finishes:
+in memory until the runtime restarts, or on disk if you run the engine with `SqliteRunStore` or
+`PgRunStore`. `GET /v1/workflows/runs/{run_id}` serves it without a key to anyone who has the run id.
+:::
+
+Agent memory and the arguments of a tool call waiting for confirmation are not covered either. Logs
+can include the text of an error message.
 
 ## Metrics (Prometheus)
 

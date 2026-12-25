@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   trace is handed to a collector, OTLP included, so `/v1/traces` answers an empty list, and channel
   messages are no longer buffered for replay in `GET /v1/channels/events`. The trace in the response
   of a run and the metrics do not change. An unrecognised value also turns traces off, with a
-  warning at startup.
+  warning at startup. Not covered: the run state of workflows and of agents with `spec.chain`,
+  which keeps the full result of each step, trace included.
 
 ### Fixed
 

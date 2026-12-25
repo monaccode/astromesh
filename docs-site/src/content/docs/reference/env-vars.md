@@ -74,7 +74,7 @@ Required when using the WhatsApp channel adapter. All four variables must be set
 |----------|---------|-------------|
 | `ASTROMESH_OTLP_ENABLED` | (unset) | `1`/`true`/`yes` turns on OTLP export. An explicit `observability.otlp.enabled` in config takes precedence |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4317` | OTLP collector endpoint. Sets only the endpoint — never enables export on its own |
-| `ASTROMESH_TRACES` | (unset, on) | `0`/`false`/`no`/`off` (any case) stops retaining run traces: none is handed to a collector, OTLP included. An unrecognised value also turns them off, with a warning at startup. See [Turning Traces Off](/astromesh/advanced/observability/#turning-traces-off) |
+| `ASTROMESH_TRACES` | (unset, on) | `0`/`false`/`no`/`off` (any case) stops retaining run traces: none is handed to a collector, OTLP included. An unrecognised value also turns them off, with a warning at startup. Does not cover the run state of workflows and of agents with `spec.chain`. See [Turning Traces Off](/astromesh/advanced/observability/#turning-traces-off) |
 
 Mesh (Maia) timing is configured in `runtime.yaml`, not through environment variables; see [Maia internals](/astromesh/advanced/maia-internals/).
 
