@@ -2927,10 +2927,14 @@ class Agent:
             # Fase 4.3: emit the completed trace to the active collector (InternalCollector for
             # /v1/traces, or OTLPCollector when OTLP export is enabled). In `finally` so a failed run
             # (e.g. no provider) still exports the pre-LLM spans. Best-effort; never breaks the run.
+            # ASTROMESH_TRACES=off: no collector gets it, so nothing of the run is retained.
             try:
-                from astromesh.api.routes.traces import get_collector
+                from astromesh.observability.env import traces_enabled_from_env
 
-                await get_collector().emit_trace(tracing)
+                if traces_enabled_from_env():
+                    from astromesh.api.routes.traces import get_collector
+
+                    await get_collector().emit_trace(tracing)
             except Exception:
                 logger.debug("trace emit failed", exc_info=True)
             # Fase 4.4c: flush the per-agent egress metric (cold gRPC needs a waited flush, like traces).

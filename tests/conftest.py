@@ -23,6 +23,12 @@ def _clean_otlp_env(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _clean_traces_env(monkeypatch):
+    """Same for ASTROMESH_TRACES: tests that read traces need the default, which is on."""
+    monkeypatch.delenv("ASTROMESH_TRACES", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _fast_sse_for_tests(monkeypatch):
     """Use very short SSE idle timeouts so generators terminate quickly in TestClient."""
     monkeypatch.setenv("ASTROMESH_SSE_POLL_INTERVAL", "0.05")
