@@ -214,6 +214,30 @@ GET /v1/traces/{trace_id}
 
 Returns 404 if not found.
 
+### Turning Traces Off
+
+A trace holds the text of its run: the query, the tool arguments and results, and the answer. By
+default the runtime keeps finished traces in memory and serves them at `/v1/traces`, which does
+not ask for a key. If your agents read sensitive documents, turn that off:
+
+```bash
+export ASTROMESH_TRACES=off   # also 0, false or no, in any case
+```
+
+Restart the runtime after changing it. With traces off:
+
+- No finished trace reaches any collector, `OTLPCollector` included. This covers streamed runs,
+  sub-agents, workflow steps and failed runs. `/v1/traces` answers an empty list.
+- `GET /v1/channels/events` still streams channel messages live, but does not keep them to replay
+  on connect. Messages that arrive while a client reconnects are not shown to it.
+- The trace in the response of a run still reaches its caller, and metrics are still exported.
+
+An unrecognised value also turns traces off, and logs a warning at startup.
+
+This variable does not cover the stores a run needs to work, which still hold text: agent memory,
+workflow run state, and a tool call waiting for confirmation. Logs can also include the text of an
+error message.
+
 ## Metrics (Prometheus)
 
 ### Exposed Metrics

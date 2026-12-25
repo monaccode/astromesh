@@ -36,13 +36,20 @@ class InternalCollector(Collector):
     """In-memory collector for development and small deployments."""
 
     def __init__(self, max_traces: int = 10000):
-        self._traces: deque[dict] = deque(maxlen=max_traces)
+        self._max_traces = max_traces
+        self._traces: deque[dict] = deque()
         self._index: dict[str, dict] = {}
 
     async def emit_trace(self, ctx: TracingContext) -> None:
         trace_data = ctx.to_dict()
         self._traces.append(trace_data)
         self._index[ctx.trace_id] = trace_data
+        if len(self._traces) > self._max_traces:
+            evicted = self._traces.popleft()
+            # Sub-agents share the trace_id of their parent: drop the entry only if it is
+            # still this trace, not a newer one with the same id.
+            if self._index.get(evicted["trace_id"]) is evicted:
+                del self._index[evicted["trace_id"]]
 
     async def query_traces(self, agent: str | None = None, limit: int = 20) -> list[dict]:
         results = list(self._traces)
