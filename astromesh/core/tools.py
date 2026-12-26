@@ -1,7 +1,7 @@
 import os
 import re
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -18,6 +18,14 @@ except ImportError:
 # La clave del `context` de `ToolRegistry.execute` donde una tool deja atributos
 # para SU span `tool.call` (runtime/engine.py, `tool_fn`). Un dict por llamada.
 CLAVE_META_TOOL = "_tool_meta"
+
+# Guard externo: recibe la ejecución siguiente y devuelve el resultado que ve el llamador.
+# `(execute, tool_name, arguments, context) -> dict`. El runtime lo reinstala en cada
+# registry nuevo (reload, deploy) y en el registry de los pasos `tool` de workflows.
+ToolGuard = Callable[
+    [Callable[..., Awaitable[dict]], str, dict, dict | None],
+    Awaitable[dict],
+]
 
 
 class ToolType(StrEnum):
@@ -88,10 +96,15 @@ class ToolRegistry:
         self._mcp_clients: dict[str, Any] = {}
         self._call_counts: dict[str, list[float]] = {}
         self._runtime: Any | None = None
+        self._guards: list[ToolGuard] = []
 
     def set_runtime(self, runtime):
         """Set the AgentRuntime reference for agent-as-tool execution."""
         self._runtime = runtime
+
+    def set_guards(self, guards: list[ToolGuard]) -> None:
+        """Replace the external guards. The first guard is the outermost."""
+        self._guards = list(guards)
 
     def register(self, tool: ToolDefinition):
         self._tools[tool.name] = tool
@@ -202,6 +215,15 @@ class ToolRegistry:
         )
 
     async def execute(self, tool_name, arguments, context=None) -> dict:
+        if not self._guards:
+            return await self._execute(tool_name, arguments, context)
+
+        call: Callable[..., Awaitable[dict]] = self._execute
+        for guard in reversed(self._guards):
+            call = _bind_guard(guard, call)
+        return await call(tool_name, arguments, context)
+
+    async def _execute(self, tool_name, arguments, context=None) -> dict:
         tool = self.get(tool_name)
         if not tool or tool.hidden:
             return {"error": f"Tool '{tool_name}' not found"}
@@ -496,3 +518,12 @@ class ToolRegistry:
             return False
         self._call_counts[tool_name].append(now)
         return True
+
+
+def _bind_guard(
+    guard: ToolGuard, nxt: Callable[..., Awaitable[dict]]
+) -> Callable[..., Awaitable[dict]]:
+    async def call(tool_name, arguments, context=None):
+        return await guard(nxt, tool_name, arguments, context)
+
+    return call
