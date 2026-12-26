@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/DEBT.md` deja de decir que `source: shockfront` no salió en una release y que
+  `gw.shockfront.ai` no existe. La fuente salió en 0.76.0 y el endpoint por defecto responde.
+  Sigue abierto el chequeo con un proveedor real.
+- `AGENTS.md`, `CLAUDE.md` y `CONTRIBUTING.md` distinguen la rama por defecto de GitHub
+  (`main`) de la rama de integración (`develop`). `ecosystem.ts` pasa el core a 0.77.0, y las
+  tablas de `docs/ECOSYSTEM_DEPENDENCIES.md` vuelven a las versiones actuales.
+
 ### Added
 
+- Forge ofrece `shockfront` en la lista de fuentes de un candidato de modelo. Al elegirlo,
+  se sacan el modelo y el endpoint de arranque de Ollama, para que el alias y el endpoint
+  por defecto queden a cargo del autor y del runtime.
 - Las llamadas a modelos de una corrida mandan `X-Shockfront-Session` cuando el
   provider habla con Shockfront (`source: shockfront`, o un `openai_compat` con
   `X-Shockfront-Key`). El valor es el `session_id` de la corrida; un id que el

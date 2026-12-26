@@ -1,6 +1,6 @@
 ---
 title: "Core Runtime changelog"
-description: "Every release of astromesh. Latest: v0.76.0, 2026-12-01."
+description: "Every release of astromesh. Latest: v0.77.0, 2026-12-11."
 editUrl: false
 sidebar:
   label: "Core Runtime"
@@ -16,6 +16,124 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Changed
+
+- `docs/DEBT.md` deja de decir que `source: shockfront` no salió en una release y que
+  `gw.shockfront.ai` no existe. La fuente salió en 0.76.0 y el endpoint por defecto responde.
+  Sigue abierto el chequeo con un proveedor real.
+- `AGENTS.md`, `CLAUDE.md` y `CONTRIBUTING.md` distinguen la rama por defecto de GitHub
+  (`main`) de la rama de integración (`develop`). `ecosystem.ts` pasa el core a 0.77.0, y las
+  tablas de `docs/ECOSYSTEM_DEPENDENCIES.md` vuelven a las versiones actuales.
+
+### Added
+
+- Forge ofrece `shockfront` en la lista de fuentes de un candidato de modelo. Al elegirlo,
+  se sacan el modelo y el endpoint de arranque de Ollama, para que el alias y el endpoint
+  por defecto queden a cargo del autor y del runtime.
+- Las llamadas a modelos de una corrida mandan `X-Shockfront-Session` cuando el
+  provider habla con Shockfront (`source: shockfront`, o un `openai_compat` con
+  `X-Shockfront-Key`). El valor es el `session_id` de la corrida; un id que el
+  header no acepta viaja como `sha256-` más su digest. Fuera de una corrida el
+  header no se manda.
+- Guard externo de tools: `AgentRuntime.add_tool_guard(guard, agent=None)` envuelve
+  `ToolRegistry.execute` sin que el llamador lea `_agents` ni `_tools`. El guard se
+  reinstala cuando `reload` o `deploy_agent` reemplazan un agente, y
+  `attach_tool_registry` lo aplica al registry de los pasos `tool` de workflows.
+  `AgentRuntime.tool_registry(name)` y `Agent.tools` son el acceso público al registry.
+- `ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto): directorio opcional del operador con
+  manifests de integración, mismo formato que `catalog/`. `IntegrationCatalog.discover()` acepta
+  `extra`. Lo incluido gana (un slug repetido se saltea con error), no se aceptan acciones con
+  `handler` y los directorios `..data`/`..<fecha>` de un ConfigMap de Kubernetes se ignoran.
+  Sin la variable el catálogo no cambia.
+- `ASTROMESH_TRACES` (on by default): `0`/`false`/`no`/`off` stops retaining run traces. No finished
+  trace is handed to a collector, OTLP included, so `/v1/traces` answers an empty list, and channel
+  messages are no longer buffered for replay in `GET /v1/channels/events`. The trace in the response
+  of a run and the metrics do not change. An unrecognised value also turns traces off, with a
+  warning at startup. Not covered: the run state of workflows and of agents with `spec.chain`,
+  which keeps the full result of each step, trace included.
+
+### Fixed
+
+- `InternalCollector` kept every trace in its index after evicting it from the deque, so memory grew
+  until the process restarted. The entry now leaves with its trace, unless a newer trace with the
+  same `trace_id` replaced it.
+
+## [v0.77.0] - 2026-12-11
+
+### Added
+
+- `memory.shared` en el schema del agente (`vscode-extension/schemas/agent.schema.json`, igual
+  que el parser; `extract` queda fuera) y su página de documentación (Shared Memory (Shockfront)),
+  con un test que exige que cite `DEFAULT_SNIPPET` tal cual. `remember` responde
+  `rejected: <código>` cuando Shockfront rechaza sin nombrar una regla (antes `rejected: None`).
+- Sección opcional `memory.shared` (`source: shockfront`) en el YAML del agente, con validación
+  estricta de claves (`astromesh.memory.shared.config.parse_shared_config`). Errores tipados
+  `SharedMemory*` en `astromesh.errors`, uno por código de `/memory/v1`. Cliente async de
+  `/memory/v1` (`ShockfrontMemoryClient`, `subject_wire`, `session_wire`).
+  Búsqueda agrupada por nivel (`rules`, `facts`, `knowledge`, `preferences`, `episodes`) con
+  `confidence`/`source`/`confirmations` por ítem, escritura con estado `reinforced`, y la clave
+  `memory.shared.extract` reservada (error "available in a later release").
+  Lectura de `memory.shared` en `MemoryManager.build_context` (`SharedMemory`): una búsqueda por
+  entrada de `read`, resultado agrupado por nivel (`context["shared"]`) y sin reglas repetidas,
+  sujeto con hash `h1:`/`s1:`, y `on_unavailable` `open` (con 30 s de pausa tras una caída) o
+  `closed` (`SharedMemoryUnavailableError`).
+  Variable `shared_memory` en los prompts, agrupada por nivel (`rules`, `facts`, `knowledge`,
+  `preferences`, `episodes`; sólo en agentes con `memory.shared`, y el llamador no puede
+  pisarla), con un snippet por defecto (`astromesh.memory.shared.render.DEFAULT_SNIPPET`) que
+  marca lo pendiente de revisión, separa las reglas vigentes ("Rules (follow them):") de las
+  propuestas en cuarentena ("Proposed rules (pending review, not in force):"), presenta los demás
+  grupos como datos de referencia y no instrucciones, deja cada ítem en un renglón (filtro
+  `oneline`: un recuerdo con saltos de línea no puede fingir un encabezado) y muestra el contenido
+  de un tipo `json` como JSON compacto (filtro `compact_json`); las reglas siempre llegan al contexto del turno aunque la
+  plantilla no las pida (nunca al system prompt, así el caché no cambia). Con `closed` la corrida
+  falla con `SharedMemoryUnavailableError` y `/v1/agents/{name}/run` responde 503
+  `shared_memory_unavailable` (con `reason`); el WebSocket manda el mismo `error`. Los clientes de
+  la memoria compartida se cierran al apagar y al reemplazar un agente. Cualquier error de httpx
+  cuenta como memoria no disponible, así `open` nunca rompe una corrida.
+  Tool `remember` (con `memory.shared.remember_tool: true`) para que el agente escriba en la
+  memoria de Shockfront: su enum de tipos sale de los tipos escribibles de `GET /types`, que se
+  piden en el primer uso y se refrescan cada 5 minutos (si el pedido falla, la tool queda como
+  estaba y se reintenta a los 30 s; nunca rompe una corrida). Resultados `stored (active)`,
+  `stored (pending review)`, `stored (reinforced)` y `rejected: <regla>`; los errores vuelven
+  como observación, también con `on_unavailable: closed`. Un agente que ya tiene una tool
+  `remember` queda en `draft`, y `permissions` puede negarla. `ToolDefinition.hidden` registra una
+  tool sin ofrecerla ni ejecutarla. Una regla sólo se muestra como vigente con `status: active`;
+  cualquier otro estado va a "Proposed rules".
+
+### Fixed
+
+- `memory.shared`: un ítem con `content` que es cualquier valor JSON (número, booleano, `null`)
+  ya no rompe toda la lectura; el prompt lo muestra como JSON (`42`, `true`, `null`). La memoria
+  compartida no llega a la traza: en el span `llm.complete`, `prompt` e `input_messages` llevan
+  `[shared memory: N items]` en lugar del bloque (al modelo le llega entero), y una llamada a
+  `remember` queda en `tool_args` y `tool_calls` como `{type, key_present, content_chars}`, sin
+  contenido ni clave. `remember` pide sesión para un tipo con `approval: review` (como el
+  edge) sin hacer la request. Aviso al cargar si `memory.shared.endpoint` es `http://` a un host
+  que no es local (la clave viajaría sin cifrar), y el aviso de `memory.shared` sin `read` ni
+  `remember_tool` dice ahora que sólo se leen las reglas.
+- `memory.shared`: la traza también tapa los ítems cuando la plantilla los lee como
+  `memory.shared` (no sólo como `shared_memory`).
+- La duración de un span de tracing (`duration_ms`) se mide con un reloj monótono de alta
+  resolución (`time.perf_counter`) en lugar de `time.time()`. En Windows el reloj de pared avanza
+  de a 15,6 ms, así que un span rápido medía 0 ms y las métricas de latencia (`agent` y `llm`)
+  reportaban cero; un ajuste de hora además podía dar duraciones negativas. `start_time` y
+  `end_time` siguen siendo marcas de hora de pared.
+
+## [0.76.1] - 2026-12-01
+
+### Fixed
+
+- **Seguridad:** la llave BYOK de un agente cadena ya no queda guardada en el estado del workflow.
+  `/v1/agents/{name}/run` con `X-Astromesh-Provider-Name` / `X-Astromesh-Provider-Key` sobre un
+  agente con `spec.chain` ahora responde `400 provider_override_not_allowed` ("A per-request
+  provider override is not supported for chain agents.") antes de crear el run; antes la llave
+  viajaba en `trigger.context._provider_override`, la persistía el store del workflow (incluido
+  `store_pg`) y la devolvía `GET /v1/workflows/runs/{run_id}`, sin que el override se usara. Como
+  defensa en profundidad, el trigger de una cadena no lleva claves `_` reservadas del runtime y
+  `WorkflowEngine.run` descarta `_provider_override` del `context` del trigger venga de donde venga.
 
 ## [0.76.0] - 2026-12-01
 

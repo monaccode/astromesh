@@ -6,21 +6,21 @@ hacer para cerrarla.
 
 ---
 
-## `source: shockfront` está en `develop` pero no en una release — ABIERTA desde el 2026-11-30
+## `source: shockfront` no se probó contra un edge real — ABIERTA desde el 2026-11-30
 
-**Qué pasa:** el PR #70 (`945b4ef`) agregó los modelos administrados por Shockfront y el CI de
-`develop` está verde, pero no salió en ninguna versión del core (la 0.76.0 sigue pendiente desde
-Orrery y ahora lo incluiría). El endpoint por defecto, `https://gw.shockfront.ai/managed/v1`,
-todavía no existe: hasta que esté el dominio, los agentes tienen que poner `endpoint` a mano.
-Tampoco se probó contra un edge real: falta el chequeo en staging con un proveedor de verdad.
+**Qué pasa:** la fuente salió en el core 0.76.0 (2026-12-01). El endpoint por defecto,
+`https://gw.shockfront.ai/managed/v1`, ya responde: el 2026-12-26 un POST sin clave devolvió
+`401` `edge.unauthorized` con `x-shockfront-request-id`. El edge de staging,
+`https://shockfront-edge-staging.shockfront.workers.dev/managed/v1`, responde igual sin clave.
+Forge ya ofrece `shockfront` en `PROVIDERS`. Falta el chequeo con un proveedor de verdad:
+respuesta normal, fallback, bloqueo con 403 y `rule`, stream y no stream. Ese chequeo necesita
+una clave de staging y un alias concedido; no alcanza con ver que el gateway está arriba.
 
-**Por qué se postergó:** depende de Shockfront (clave del edge, deploy a staging, dominio), no de
-este repo.
+**Por qué sigue abierta:** la clave y el alias de staging no están en este entorno.
 
-**Qué hacer:** antes de sacar la release que lo incluya, correr el chequeo contra staging (respuesta
-normal, fallback, bloqueo con 403 y `rule`, stream y no stream) y confirmar el endpoint por defecto.
-Forge no ofrece `shockfront` en su lista de fuentes (`astromesh-forge/src/utils/model.ts`); si
-Forge vuelve a moverse, agregarlo.
+**Qué hacer:** correr ese chequeo contra
+`https://shockfront-edge-staging.shockfront.workers.dev/managed/v1` con una clave de staging y
+cerrar esta entrada cuando las cinco respuestas coincidan con lo que documenta el provider.
 
 ---
 

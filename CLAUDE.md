@@ -120,7 +120,7 @@ Channel adapters live in `astromesh/channels/`. Config in `config/channels.yaml`
 
 - Conventional commits: `feat:`, `fix:`, `chore:`, `test:`, `docs:`
 - Versioning: semver with `v` prefix tags (v0.1.0, v0.2.0)
-- Main branch: `develop`
+- GitHub default branch: `main`. Day-to-day integration branch: `develop`.
 - All async: providers, tools, memory backends, and route handlers are async
 - Config from env vars for secrets, YAML files for structure
 
