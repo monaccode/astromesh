@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { agentToNodes } from "../agent-to-nodes";
 import { nodesToAgent } from "../nodes-to-agent";
 import { agentToYaml, yamlToAgent } from "../yaml";
-import { toRoleShape, withSource } from "../model";
+import { PROVIDERS, selectSource, toRoleShape, withSource } from "../model";
 import type { AgentConfig } from "../../types/agent";
 
 // A manifest using sections Forge has no dedicated UI for (core 0.70.0). Nothing may be lost.
@@ -131,6 +131,29 @@ describe("core 0.71 manifest round-trip", () => {
         ],
         strategy: "round_robin",
       },
+    });
+  });
+
+  it("offers shockfront, a source core builds", () => {
+    expect(PROVIDERS.some((p) => p.value === "shockfront")).toBe(true);
+  });
+
+  it("drops the Ollama starter values when the source becomes shockfront", () => {
+    expect(
+      selectSource(
+        { provider: "ollama", model: "llama3.1:8b", endpoint: "http://ollama:11434" },
+        "shockfront",
+      ),
+    ).toEqual({ provider: "shockfront", model: "" });
+    expect(
+      selectSource(
+        { source: "openai_compat", model: "soporte-rapido", endpoint: "https://example.test/v1" },
+        "shockfront",
+      ),
+    ).toEqual({
+      source: "shockfront",
+      model: "soporte-rapido",
+      endpoint: "https://example.test/v1",
     });
   });
 

@@ -11,7 +11,7 @@ import {
   isRoleShape,
   providerOptions,
   toRoleShape,
-  withSource,
+  selectSource,
 } from "../../utils/model";
 
 const num = (v: string) => (v ? Number(v) : undefined);
@@ -37,21 +37,25 @@ function ModelFields({
           id={`${title}-provider`}
           options={providerOptions(source)}
           value={source}
-          onChange={(e) => onChange(withSource(model, e.target.value))}
+          onChange={(e) => onChange(selectSource(model, e.target.value))}
         />
         <Input
           label="Model"
           id={`${title}-model`}
           value={model.model ?? ""}
           onChange={(e) => onChange({ ...model, model: e.target.value })}
-          placeholder="llama3.1:8b"
+          placeholder={source === "shockfront" ? "catalog alias" : "llama3.1:8b"}
         />
         <Input
           label="Endpoint"
           id={`${title}-endpoint`}
           value={model.endpoint || ""}
           onChange={(e) => onChange({ ...model, endpoint: e.target.value || undefined })}
-          placeholder="http://ollama:11434"
+          placeholder={
+            source === "shockfront"
+              ? "https://gw.shockfront.ai/managed/v1"
+              : "http://ollama:11434"
+          }
         />
         <Input
           label="Provider ref (ProviderConfig)"

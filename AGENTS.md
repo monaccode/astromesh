@@ -284,7 +284,7 @@ The hooks mirror CI: `ruff check --fix` and `ruff format` on `astromesh/` and `t
 
 ### Commits and branching
 
-- Default branch: `develop`
+- GitHub default branch: `main`. Day-to-day integration branch: `develop`.
 - Conventional Commits: `feat:`, `fix:`, `chore:`, `test:`, `docs:`, `refactor:`
 - Branch naming: `feature/<name>`, `fix/<name>`
 
