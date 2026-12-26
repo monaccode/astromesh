@@ -140,3 +140,68 @@ def test_schema_acepta_tool_a2a(schema):
     assert errores({**base, "policy": {"accept_parts": []}})
     assert errores({**base, "policy": {"accept_parts": ["video"]}})
     assert errores({**base, "parameters": {"q": {"type": "string"}}})
+
+
+def _agent_with_shared(shared: dict) -> dict:
+    return {
+        "apiVersion": "astromesh/v1",
+        "kind": "Agent",
+        "metadata": {"name": "mem-demo"},
+        "spec": {
+            "identity": {"display_name": "Mem demo"},
+            "model": {"primary": {"provider": "ollama", "model": "llama3"}},
+            "prompts": {"system": "hola"},
+            "memory": {"shared": shared},
+        },
+    }
+
+
+M7_SHARED = {
+    "source": "shockfront",
+    "endpoint": "https://gw.shockfront.ai/memory/v1",
+    "api_key_env": "SHOCKFRONT_KEY",
+    "subject_from": "user_id",
+    "subject_hmac_key_env": "SHOCKFRONT_SUBJECT_KEY",
+    "read": [{"type": "preferencia-cliente", "top_k": 5}],
+    "remember_tool": True,
+    "on_unavailable": "open",
+    "timeout": 10,
+}
+
+
+def test_schema_memory_shared_matches_parser(schema):
+    from astromesh.memory.shared.config import READ_ENTRY_KEYS, SHARED_KEYS, TYPE_NAME_RE
+
+    shared = schema["properties"]["spec"]["properties"]["memory"]["properties"]["shared"]
+    assert set(shared["properties"]) == SHARED_KEYS
+    assert shared["additionalProperties"] is False
+    assert set(shared["properties"]["read"]["items"]["properties"]) == READ_ENTRY_KEYS
+    assert shared["properties"]["read"]["items"]["properties"]["type"]["pattern"] == TYPE_NAME_RE
+
+
+def test_schema_accepts_m7_example_and_refuses_unknown_key(schema):
+    validator = jsonschema.Draft202012Validator(schema)
+
+    def errors(shared):
+        return list(validator.iter_errors(_agent_with_shared(shared)))
+
+    assert not errors(M7_SHARED)
+    assert not errors({"source": "shockfront"})
+    assert errors({**M7_SHARED, "api_key": "sk-inline"})
+    assert errors({**M7_SHARED, "extract": {"every": 1}})
+    assert errors({k: v for k, v in M7_SHARED.items() if k != "source"})
+    assert errors({**M7_SHARED, "source": "other"})
+    assert errors({**M7_SHARED, "on_unavailable": "maybe"})
+    assert errors({**M7_SHARED, "timeout": 0})
+    assert errors({**M7_SHARED, "read": [{"type": "x"}] * 9})
+    assert errors({**M7_SHARED, "read": [{"type": "Bad_Name"}]})
+    assert errors({**M7_SHARED, "read": [{"type": "ok", "top_k": 21}]})
+    assert errors({**M7_SHARED, "read": [{"type": "ok", "top_k": 0}]})
+    assert errors({**M7_SHARED, "read": [{"type": "ok", "extra": 1}]})
+
+
+def test_docs_page_quotes_the_default_snippet_verbatim():
+    from astromesh.memory.shared.render import DEFAULT_SNIPPET
+
+    page = REPO_ROOT / "docs-site/src/content/docs/configuration/shared-memory.md"
+    assert DEFAULT_SNIPPET in page.read_text(encoding="utf-8")

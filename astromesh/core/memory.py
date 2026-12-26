@@ -3,8 +3,12 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from astromesh.core.tokens import estimate_tokens
+
+if TYPE_CHECKING:
+    from astromesh.memory.shared.service import SharedMemory
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +93,7 @@ class MemoryManager:
         episodic=None,
         embedding_fn=None,
         summarize_fn=None,
+        shared: "SharedMemory | None" = None,
     ):
         self.agent_id = agent_id
         self.config = config
@@ -97,11 +102,16 @@ class MemoryManager:
         self._episodic = episodic
         self._embed = embedding_fn
         self._summarize = summarize_fn
+        self._shared = shared
         # Backends con `initialize()` que todavía no lo corrieron con éxito.
         self._sin_preparar = [b for b in (semantic, episodic) if hasattr(b, "initialize")]
         # Dos primeras corridas concurrentes no pueden inicializar dos veces (pgvector
         # abriría dos pools).
         self._preparando = asyncio.Lock()
+
+    @property
+    def shared(self) -> "SharedMemory | None":
+        return self._shared
 
     async def _preparar(self):
         """`initialize()` una vez en los backends que lo tienen (pools de Postgres).
@@ -124,7 +134,9 @@ class MemoryManager:
                     continue
                 self._sin_preparar.remove(backend)
 
-    async def build_context(self, session_id, current_query, max_tokens=None):
+    async def build_context(
+        self, session_id, current_query, max_tokens=None, *, subject: str | None = None
+    ):
         """Historial + semántica + episódica. Recorta el historial sólo si se pasa
         `max_tokens`; el engine recorta después con `fit_history`, cuando ya midió
         el system prompt y las tools."""
@@ -198,6 +210,13 @@ class MemoryManager:
                     self.agent_id,
                     exc_info=True,
                 )
+
+        if self._shared is not None:
+            # Sin try/except: con `on_unavailable: closed` la excepción tiene que llegar a
+            # `Agent.run`. El modo `open` ya la absorbe dentro de `read`.
+            context["shared"] = await self._shared.read(
+                query=current_query, session=session_id, subject=subject
+            )
 
         return context
 

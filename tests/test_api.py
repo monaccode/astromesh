@@ -91,6 +91,28 @@ async def test_run_agent_blocked_returns_403_with_rule(client, monkeypatch):
     }
 
 
+async def test_run_agent_shared_memory_unavailable_returns_503(client, monkeypatch):
+    from astromesh.api.routes import agents as agents_module
+    from astromesh.errors import SharedMemoryUnavailableError
+
+    class FakeRuntime:
+        async def run(self, *_args, **_kwargs):
+            raise SharedMemoryUnavailableError(
+                "Shockfront shared memory unavailable …",
+                code="shared_memory_unavailable",
+                reason="memory.unavailable",
+            )
+
+    monkeypatch.setattr(agents_module, "_runtime", FakeRuntime())
+    resp = await client.post("/v1/agents/any-agent/run", json={"query": "hola"})
+    assert resp.status_code == 503
+    assert resp.json()["detail"] == {
+        "error": "shared_memory_unavailable",
+        "message": "Shockfront shared memory unavailable …",
+        "reason": "memory.unavailable",
+    }
+
+
 async def test_run_agent_blocked_by_stream_cut_has_null_rule(client, monkeypatch):
     resp = await _run_blocked(client, monkeypatch, rule=None)
     assert resp.status_code == 403

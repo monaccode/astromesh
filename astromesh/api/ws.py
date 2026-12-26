@@ -5,7 +5,11 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from astromesh.api.usage import usage_from_trace
-from astromesh.errors import AgentRunTimeout, ProviderBlockedError
+from astromesh.errors import (
+    AgentRunTimeout,
+    ProviderBlockedError,
+    SharedMemoryUnavailableError,
+)
 from astromesh.runtime.engine import _PENDIENTES
 
 router = APIRouter()
@@ -124,7 +128,7 @@ async def _run_and_stream(
             await run_task
         except asyncio.CancelledError:
             pass
-        except ProviderBlockedError:
+        except (ProviderBlockedError, SharedMemoryUnavailableError):
             # Not a crash: the same exception is handled right below.
             pass
         except Exception:
@@ -159,6 +163,16 @@ async def _run_and_stream(
             },
             websocket,
         )
+        return
+    except SharedMemoryUnavailableError as e:
+        # A required shared memory that is down: one warning line, no traceback.
+        logger.warning(
+            "agent run: shared memory unavailable agent=%s session=%s reason=%s",
+            agent_name,
+            session_id,
+            e.reason,
+        )
+        await manager.send_message({"type": "error", **e.payload()}, websocket)
         return
     except Exception as e:
         logger.exception("agent run failed agent=%s session=%s", agent_name, session_id)

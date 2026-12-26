@@ -13,6 +13,7 @@ from astromesh.errors import (
     ModelProviderError,
     ProviderBlockedError,
     ProviderOverrideNotAllowed,
+    SharedMemoryUnavailableError,
     model_provider_error_payload,
 )
 
@@ -390,6 +391,9 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
         raise HTTPException(status_code=400, detail=e.payload()) from e
     except ProviderBlockedError as e:
         raise HTTPException(status_code=403, detail=model_provider_error_payload(e)) from e
+    except SharedMemoryUnavailableError as e:
+        # `memory.shared` con `on_unavailable: closed`: una dependencia caída, no un 500.
+        raise HTTPException(status_code=503, detail=e.payload()) from e
     except ModelProviderError as e:
         raise HTTPException(status_code=502, detail=model_provider_error_payload(e)) from e
     except Exception as e:

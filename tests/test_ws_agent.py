@@ -221,6 +221,31 @@ def test_a_blocked_run_sends_error_with_code_and_rule(client, mock_runtime, capl
     assert not [r for r in caplog.records if r.exc_info]
 
 
+def test_ws_shared_memory_unavailable_sends_error_event(client, mock_runtime, caplog):
+    from astromesh.errors import SharedMemoryUnavailableError
+
+    mock_runtime.run = AsyncMock(
+        side_effect=SharedMemoryUnavailableError(
+            "memoria caída", code="shared_memory_unavailable", reason="memory.timeout"
+        )
+    )
+
+    with caplog.at_level(logging.INFO), client.websocket_connect("/v1/ws/agent/demo") as ws:
+        ws.send_json({"query": "hola"})
+        events = _drain(ws)
+
+    assert events[-1] == {
+        "type": "error",
+        "error": "shared_memory_unavailable",
+        "message": "memoria caída",
+        "reason": "memory.timeout",
+    }
+    assert not [r for r in caplog.records if r.exc_info]
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "memory.timeout" in warnings[0].getMessage()
+
+
 def test_an_unknown_agent_sends_error(client, mock_runtime):
     mock_runtime.run = AsyncMock(side_effect=ValueError("Agent 'nope' not found"))
 

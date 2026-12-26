@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 from astromesh.integrations import IntegrationCatalog
 
@@ -91,3 +92,104 @@ def test_shipped_catalog_loads():
     """El catálogo real del repo tiene que descubrirse sin errores."""
     catalog = IntegrationCatalog()
     assert catalog.discover() >= 1
+
+
+def _names(catalog):
+    return sorted(m.slug for m in catalog.all())
+
+
+def test_extra_dir_adds_integrations(tmp_path):
+    _make(tmp_path, "acme")
+    shipped = IntegrationCatalog()
+    shipped.discover()
+    catalog = IntegrationCatalog()
+    total = catalog.discover(extra=tmp_path)
+    assert catalog.get("acme") is not None
+    assert total == len(shipped.all()) + 1
+    assert set(_names(shipped)) <= set(_names(catalog))
+
+
+def test_without_env_catalog_is_unchanged(monkeypatch):
+    import astromesh.integrations as integrations
+
+    monkeypatch.delenv("ASTROMESH_INTEGRATIONS_DIR", raising=False)
+    monkeypatch.setattr(integrations, "_default", None)
+    reference = IntegrationCatalog()
+    reference.discover()
+    assert _names(integrations.default_catalog()) == _names(reference)
+
+
+def test_env_var_feeds_default_catalog(tmp_path, monkeypatch):
+    import astromesh.integrations as integrations
+
+    _make(tmp_path, "acme")
+    monkeypatch.setenv("ASTROMESH_INTEGRATIONS_DIR", str(tmp_path))
+    monkeypatch.setattr(integrations, "_default", None)
+    assert integrations.default_catalog().get("acme") is not None
+
+
+def test_extra_cannot_replace_shipped(tmp_path, caplog):
+    shipped = IntegrationCatalog()
+    shipped.discover()
+    slug = shipped.all()[0].slug
+    _make(tmp_path, slug, text=GOOD.format(slug=slug).replace("demo", "SECRETO-OPERADOR"))
+    catalog = IntegrationCatalog()
+    with caplog.at_level(logging.ERROR):
+        assert catalog.discover(extra=tmp_path) == len(shipped.all())
+    assert catalog.get(slug) == shipped.get(slug)
+    assert slug in caplog.text
+    assert "SECRETO-OPERADOR" not in caplog.text
+
+
+def test_missing_extra_dir_warns_and_starts(tmp_path, caplog):
+    shipped = IntegrationCatalog()
+    shipped.discover()
+    catalog = IntegrationCatalog()
+    with caplog.at_level(logging.WARNING):
+        assert catalog.discover(extra=tmp_path / "no-existe") == len(shipped.all())
+    assert "no-existe" in caplog.text
+
+
+def test_extra_handler_is_refused(tmp_path, caplog):
+    text = GOOD.format(slug="conhandler").replace(
+        '      request: {method: GET, path: "/ping"}',
+        '      handler: "astromesh.integrations.handlers:load_handler"',
+    )
+    _make(tmp_path, "conhandler", text=text)
+    _make(tmp_path, "limpia")
+    catalog = IntegrationCatalog()
+    with caplog.at_level(logging.ERROR):
+        catalog.discover(extra=tmp_path)
+    assert catalog.get("conhandler") is None
+    assert catalog.get("limpia") is not None
+    assert "conhandler" in caplog.text
+
+
+def test_configmap_layout(tmp_path, caplog):
+    """Kubernetes monta un ConfigMap con `..data` y carpetas `..<timestamp>`."""
+    stamp = tmp_path / "..2026_12_23_10_00_00.1"
+    _make(stamp, "acme")
+    try:
+        (tmp_path / "..data").symlink_to(stamp, target_is_directory=True)
+        (tmp_path / "acme").symlink_to(Path("..data") / "acme", target_is_directory=True)
+    except OSError:  # Windows sin permiso de symlinks: misma forma con copias reales
+        _make(tmp_path / "..data", "acme")
+        _make(tmp_path, "acme")
+    shipped = IntegrationCatalog()
+    shipped.discover()
+    catalog = IntegrationCatalog()
+    with caplog.at_level(logging.WARNING):
+        assert catalog.discover(extra=tmp_path) == len(shipped.all()) + 1
+    assert not caplog.records
+
+
+def test_invalid_extra_manifest_does_not_log_its_contents(tmp_path, caplog):
+    marker = "MARCADOR-SECRETO-123"
+    bad = GOOD.format(slug="acme").replace("method: GET", f"method: {marker}")
+    _make(tmp_path, "acme", text=bad)
+    catalog = IntegrationCatalog()
+    with caplog.at_level(logging.DEBUG):
+        catalog.discover(extra=tmp_path)
+    assert catalog.get("acme") is None
+    assert "acme" in caplog.text
+    assert marker not in caplog.text

@@ -249,6 +249,15 @@ se refleja en `requires_approval`, se publica en el catálogo y viaja en el even
 
 Ninguno expone valores de credencial, sólo qué claves hace falta entregar.
 
+### Catálogo adicional del operador
+
+`ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto) apunta a un directorio con
+`<slug>/integration.yaml`, el mismo formato que el catálogo incluido, para sumar integraciones sin
+reconstruir el paquete. Reglas: lo incluido gana (un slug repetido se saltea con un error en el
+registro), las acciones con `handler` no se aceptan (sólo pedidos declarados), y si el directorio
+falta se avisa y el runtime arranca igual. Los directorios que empiezan con `.` (los `..data` de un
+ConfigMap de Kubernetes) se ignoran. Sin la variable, el catálogo es el de siempre.
+
 ### Agregar una integración
 
 Una carpeta con un `integration.yaml`. El test de conformidad
@@ -355,6 +364,15 @@ El turno que se guarda en memoria es la query original, sin el contexto. Los pat
 El prefijo es estable mientras el historial entra con margen en el presupuesto: un `prompts.context` muy variable en tamaño puede hacer que entre o salga el turno más viejo. Mantenelo acotado.
 
 No iteres `memory.conversation` en `prompts.context`: el historial ya viaja como mensajes y el modelo lo vería dos veces (además, el contexto se renderiza antes de recortar el historial y vería el historial completo).
+
+### Memory compartida (`memory.shared`)
+
+Sección opcional que conecta al agente con una memoria compartida por todas sus instancias y
+gobernada en Shockfront (`source: shockfront`). Se combina con los demás backends. El agente
+lee por nivel (`rules`, `facts`, `knowledge`, `preferences`, `episodes`) en la variable de
+prompt `shared_memory`, y con `remember_tool: true` puede escribir. Claves, identidad del
+sujeto, snippet recomendado y `on_unavailable`: ver
+`docs-site/src/content/docs/configuration/shared-memory.md` (Shared Memory (Shockfront)).
 
 ### Memory Strategies
 
