@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Guard externo de tools: `AgentRuntime.add_tool_guard(guard, agent=None)` envuelve
+  `ToolRegistry.execute` sin que el llamador lea `_agents` ni `_tools`. El guard se
+  reinstala cuando `reload` o `deploy_agent` reemplazan un agente, y
+  `attach_tool_registry` lo aplica al registry de los pasos `tool` de workflows.
+  `AgentRuntime.tool_registry(name)` y `Agent.tools` son el acceso público al registry.
 - `ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto): directorio opcional del operador con
   manifests de integración, mismo formato que `catalog/`. `IntegrationCatalog.discover()` acepta
   `extra`. Lo incluido gana (un slug repetido se saltea con error), no se aceptan acciones con
