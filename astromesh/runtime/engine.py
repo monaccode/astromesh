@@ -2183,6 +2183,11 @@ class Agent:
                 return 0
             return acumulador.tokens_bajo(run_id, self._guardrails.tokens_of)
 
+        from astromesh.providers.run_session import bind_run_session, reset_run_session
+
+        # Las llamadas al modelo de esta corrida, y las del resumen de memoria,
+        # llevan la sesión. Un hijo vuelve a entrar acá con el mismo session_id.
+        session_token = bind_run_session(session_id)
         try:
             # Estado que el `except GuardrailBlocked` de abajo necesita.
             propuestas: list[dict] | str = []
@@ -2965,6 +2970,7 @@ class Agent:
             await _episodio("error", con_query=entrada_filtrada)
             raise
         finally:
+            reset_run_session(session_token)
             # Barre lo que `habilitar` dejó confirmado y sin usar (la persona
             # dijo que sí pero el modelo nunca llamó la tool en esta corrida) —
             # `tool_fn` ya consume al usar, esto es sólo el resto. Mira el
