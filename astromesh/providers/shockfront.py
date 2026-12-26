@@ -14,6 +14,9 @@ alias says nothing about which model, at which price, answered.
 
 The response ``model`` is the alias the agent asked for, not the target model the edge reports:
 the alias stays stable across the alias's fail-over targets, and traces show what the agent used.
+
+During an agent run, each request also carries ``X-Shockfront-Session`` with that run's session,
+so a late block can quarantine the rest of the conversation. The header is omitted outside a run.
 """
 
 from __future__ import annotations

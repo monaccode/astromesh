@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Las llamadas a modelos de una corrida mandan `X-Shockfront-Session` cuando el
+  provider habla con Shockfront (`source: shockfront`, o un `openai_compat` con
+  `X-Shockfront-Key`). El valor es el `session_id` de la corrida; un id que el
+  header no acepta viaja como `sha256-` más su digest. Fuera de una corrida el
+  header no se manda.
 - Guard externo de tools: `AgentRuntime.add_tool_guard(guard, agent=None)` envuelve
   `ToolRegistry.execute` sin que el llamador lea `_agents` ni `_tools`. El guard se
   reinstala cuando `reload` o `deploy_agent` reemplazan un agente, y
