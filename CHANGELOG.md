@@ -7,8 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Un equipo ADK `swarm` sin `entry_agent` y sin `agents` levanta `ValueError`, no `IndexError`.
+
+### Changed
+
+- `docs/DEBT.md` deja de decir que `source: shockfront` no salió en una release y que
+  `gw.shockfront.ai` no existe. La fuente salió en 0.76.0 y el endpoint por defecto responde.
+  Sigue abierto el chequeo con un proveedor real.
+- `AGENTS.md`, `CLAUDE.md` y `CONTRIBUTING.md` distinguen la rama por defecto de GitHub
+  (`main`) de la rama de integración (`develop`). `ecosystem.ts` pasa el core a 0.77.0, y las
+  tablas de `docs/ECOSYSTEM_DEPENDENCIES.md` vuelven a las versiones actuales.
+
 ### Added
 
+- CI corre la suite de `astromesh-adk` y falla si la cobertura de `astromesh_adk` baja de 77%.
+- Forge ofrece `shockfront` en la lista de fuentes de un candidato de modelo. Al elegirlo,
+  se sacan el modelo y el endpoint de arranque de Ollama, para que el alias y el endpoint
+  por defecto queden a cargo del autor y del runtime.
+- Las llamadas a modelos de una corrida mandan `X-Shockfront-Session` cuando el
+  provider habla con Shockfront (`source: shockfront`, o un `openai_compat` con
+  `X-Shockfront-Key`). El valor es el `session_id` de la corrida; un id que el
+  header no acepta viaja como `sha256-` más su digest. Fuera de una corrida el
+  header no se manda.
+- Guard externo de tools: `AgentRuntime.add_tool_guard(guard, agent=None)` envuelve
+  `ToolRegistry.execute` sin que el llamador lea `_agents` ni `_tools`. El guard se
+  reinstala cuando `reload` o `deploy_agent` reemplazan un agente, y
+  `attach_tool_registry` lo aplica al registry de los pasos `tool` de workflows.
+  `AgentRuntime.tool_registry(name)` y `Agent.tools` son el acceso público al registry.
 - `ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto): directorio opcional del operador con
   manifests de integración, mismo formato que `catalog/`. `IntegrationCatalog.discover()` acepta
   `extra`. Lo incluido gana (un slug repetido se saltea con error), no se aceptan acciones con

@@ -17,13 +17,13 @@ These directories ship from this repository on their own tags and versions.
 
 | Component | Package | Directory | Version | Version source | Min Python |
 |-----------|---------|-----------|---------|----------------|------------|
-| **Core Runtime** | `astromesh` | `astromesh/` | `0.50.0` | `astromesh/__init__.py` | 3.12 |
-| **Glyph** | `astromesh-glyph` | `astromesh-glyph/` | `0.1.2` | `astromesh_glyph/__init__.py` | 3.12 |
-| **ADK** | `astromesh-adk` | `astromesh-adk/` | `0.3.0` | `astromesh_adk/__init__.py` | 3.12 |
-| **CLI** | `astromesh-cli` | `astromesh-cli/` | `0.3.0` | `astromesh_cli/__init__.py` | 3.12 |
-| **Node** | `astromesh-node` | `astromesh-node/` | `0.1.2` | `src/astromesh_node/__init__.py` | 3.12 |
-| **Orbit** | `astromesh-orbit` | `astromesh-orbit/` | `0.4.1` | `astromesh_orbit/__init__.py` | 3.12 |
-| **Forge** | `astromesh-forge` | `astromesh-forge/` | `0.24.0` | `package.json` | Node 22.12 |
+| **Core Runtime** | `astromesh` | `astromesh/` | `0.77.0` | `astromesh/__init__.py` | 3.12 |
+| **Glyph** | `astromesh-glyph` | `astromesh-glyph/` | `0.1.3` | `astromesh_glyph/__init__.py` | 3.12 |
+| **ADK** | `astromesh-adk` | `astromesh-adk/` | `0.7.1` | `astromesh_adk/__init__.py` | 3.12 |
+| **CLI** | `astromesh-cli` | `astromesh-cli/` | `0.4.1` | `astromesh_cli/__init__.py` | 3.12 |
+| **Node** | `astromesh-node` | `astromesh-node/` | `0.1.10` | `src/astromesh_node/__init__.py` | 3.12 |
+| **Orbit** | `astromesh-orbit` | `astromesh-orbit/` | `0.4.4` | `astromesh_orbit/__init__.py` | 3.12 |
+| **Forge** | `astromesh-forge` | `astromesh-forge/` | `0.29.1` | `package.json` | Node 22.12 |
 | **Docs site** | `docs-site` | `docs-site/` | `0.1.0` | `package.json` | Node (site build) |
 | **VS Code extension** | `vscode-extension` | `vscode-extension/` | `0.1.0` | `package.json` | Node (build) |
 | **Native extension** | `astromesh-native` | `native/` | `0.1.0` | `Cargo.toml` | Rust |
@@ -34,12 +34,12 @@ These components are part of the Astromesh ecosystem but live in their own repos
 
 | Component | Repository | Current version | Ecosystem group | Status |
 |-----------|------------|-----------------|-----------------|--------|
-| **Cortex** | [`astromesh-cortex`](https://github.com/monaccode/astromesh-cortex) | `0.19.0` | Author | Shipped |
-| **Leia** | [`astromesh-leia`](https://github.com/monaccode/astromesh-leia) | `0.5.0` | Author | Shipped |
-| **Herald** | [`astromesh-herald`](https://github.com/monaccode/astromesh-herald) | `0.7.4` | Reach | Shipped |
-| **OS** | [`astromesh-os`](https://github.com/monaccode/astromesh-os) | `0.10.1` | Ship | Shipped |
-| **Prisma** | [`astromesh-prisma`](https://github.com/monaccode/astromesh-prisma) | `0.1.0` | Ship | In development |
-| **Nexus** | [`astromesh-nexus`](https://github.com/monaccode/astromesh-nexus) | `0.19.0` | Operate | Shipped |
+| **Cortex** | [`astromesh-cortex`](https://github.com/monaccode/astromesh-cortex) | `0.29.0` | Author | Shipped |
+| **Leia** | [`astromesh-leia`](https://github.com/monaccode/astromesh-leia) | `0.13.0` | Author | Shipped |
+| **Herald** | [`astromesh-herald`](https://github.com/monaccode/astromesh-herald) | `0.16.0` | Reach | Shipped |
+| **OS** | [`astromesh-os`](https://github.com/monaccode/astromesh-os) | `0.13.8` | Ship | Shipped |
+| **Prisma** | [`astromesh-prisma`](https://github.com/monaccode/astromesh-prisma) | `0.2.1` | Ship | In development |
+| **Nexus** | [`astromesh-nexus`](https://github.com/monaccode/astromesh-nexus) | `0.31.4` | Operate | Shipped |
 | **Nebula** | [`astromesh-nebula`](https://github.com/monaccode/astromesh-nebula) | `0.1.0` | Models | Preview |
 
 ---
@@ -138,14 +138,12 @@ All authoring tools produce the same agent spec that the core runtime understand
 
 ## 4. Branches and release flow
 
-**`main` is the branch.** `origin/HEAD` points at it, every release tag since `v0.46.0` was
-cut on it, and the documentation site publishes from it.
+**`main` is the GitHub default branch.** `origin/HEAD` points at it, release tags are cut
+from the history that reaches it, and the documentation site publishes from it.
 
-`develop` still exists and is **not used**: it sits behind `main` with nothing of its own.
-It was the integration branch until the repository moved. The docs workflow kept watching
-it, so publishing meant back-merging `main` into `develop` by hand — and when nobody
-remembered, the site stayed on the 2026-08-28 build for eleven days and three releases while
-`main` moved on. The workflow now triggers on `main`.
+`develop` is the day-to-day integration branch: feature PRs land there, and `main` moves
+when that history is synced for a release. The docs workflow triggers on `main`, so a
+change that is only on `develop` does not republish the public site.
 
 ### 4.1 Releases v0.46.0 → v0.50.0
 

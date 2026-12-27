@@ -1,0 +1,331 @@
+<title>Taller FDE: el repo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: ficha técnica del repo del taller — índice fijo a la izquierda, mapa por estación como tabla de bitácora. Design system Mission Control de Astromesh, el mismo de la masterclass. */
+:root {
+  --bg: #f4f8fb; --surface: #ffffff; --fg: #0b1824; --muted: #4f6474; --line: #d5e1ea;
+  --accent: #0284a8; --accent-soft: #e0f4fa; --amber: #b45309; --amber-soft: #fdf3e2;
+  --f-display: "DM Sans", system-ui, sans-serif; --f-body: "DM Sans", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #060d15; --surface: #0b1622; --fg: #e3edf5; --muted: #8aa0b2; --line: #1a2a3a;
+  --accent: #00d4ff; --accent-soft: #071825; --amber: #fbbf24; --amber-soft: #1d1608; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #060d15; --surface: #0b1622; --fg: #e3edf5; --muted: #8aa0b2; --line: #1a2a3a;
+  --accent: #00d4ff; --accent-soft: #071825; --amber: #fbbf24; --amber-soft: #1d1608; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-inline: 20px; padding-block: 40px 80px;
+  display: grid; grid-template-columns: 200px minmax(0,1fr); gap: 48px; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start;
+  font: 13px/1.5 var(--f-mono); display: grid; gap: 6px; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); }
+nav.toc .lbl { color: var(--fg); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; margin-top: 8px; }
+main { min-width: 0; display: grid; gap: 52px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0,1fr); gap: 24px; } nav.toc { display: none; } }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; letter-spacing: -.02em; }
+h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; }
+h3 { font-size: 1.08rem; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font: 600 12px/1 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--muted); }
+section { display: grid; gap: 16px; scroll-margin-top: 24px; }
+code, .mono { font-family: var(--f-mono); font-size: .86em; }
+ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; max-width: 68ch; }
+.hero { display: grid; gap: 18px; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+.hero .lede { font-size: 1.15rem; color: var(--muted); max-width: 62ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { font: 12px/1 var(--f-mono); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--surface); }
+.chip b { color: var(--fg); font-weight: 600; }
+.chip.warn { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 11px/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--surface); }
+tr:last-child td { border-bottom: 0; }
+td code { white-space: nowrap; }
+pre { margin: 0; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; font: 13px/1.6 var(--f-mono); }
+pre .c { color: var(--muted); }
+pre .a { color: var(--accent); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; align-content: start; }
+.box h4 { margin: 0; font: 600 11px/1.3 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.box.live { border-color: var(--accent); background: var(--accent-soft); }
+.box.live h4 { color: var(--accent); }
+/* Compose que crece: una fila por servicio, celdas encendidas desde la estación en que aparece */
+.grow { display: grid; grid-template-columns: 130px repeat(8, minmax(0,1fr)); gap: 3px; font: 11.5px/1.2 var(--f-mono); min-width: 620px; }
+.grow .h { color: var(--muted); text-align: center; padding: 4px 0; }
+.grow .s { color: var(--fg); padding: 7px 6px 7px 0; font-weight: 600; }
+.grow .o { background: var(--line); border-radius: 3px; opacity: .45; }
+.grow .on { background: var(--accent); border-radius: 3px; }
+.grow .opt { background: repeating-linear-gradient(45deg, var(--accent) 0 4px, transparent 4px 8px); border-radius: 3px; opacity: .7; }
+.scroll { overflow-x: auto; padding-bottom: 4px; }
+.steps { display: grid; gap: 10px; counter-reset: s; }
+.steps > div { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 12px; align-items: start; }
+.steps > div::before { counter-increment: s; content: counter(s); font: 600 13px/34px var(--f-mono); text-align: center; border: 1px solid var(--accent); color: var(--accent); border-radius: 50%; width: 34px; height: 34px; }
+.steps p { padding-top: 5px; }
+.warnl { border-left: 3px solid var(--amber); padding-left: 14px; }
+footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 20px; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Índice">
+  <span class="lbl">El repo</span>
+  <a href="#arrancar">Arrancar</a>
+  <a href="#estructura">Estructura</a>
+  <a href="#mapa">Mapa por estación</a>
+  <a href="#compose">El compose crece</a>
+  <a href="#tags">Tags y rescate</a>
+  <span class="lbl">Detalle</span>
+  <a href="#ide">Setup para IDEs de IA</a>
+  <a href="#so">Linux, Mac y Windows</a>
+  <a href="#contrato">Contrato /run</a>
+  <a href="#modelos">Modelos y costo</a>
+  <a href="#tests">Tests y CI</a>
+  <a href="#verdad">Lo que falta</a>
+</nav>
+
+<main>
+<header class="hero">
+  <span class="eyebrow">Masterclass FDE · Diseño del repo · v0.3 · 2026-10-06</span>
+  <h1>astromesh-taller-fde</h1>
+  <p class="lede">El repo que cada alumno clona el día del curso. Arranca como un esqueleto que responde <code>POST /run</code> y termina como un harness completo: loop, tools, router, RAG, contexto por niveles, compuertas, trazas y costo. Cada estación nombra el paquete del mercado que hace esa pieza, muestra cómo la resolvió Astromesh y la construye desde cero.</p>
+  <div class="facts">
+    <span class="chip"><b>Público</b> · <a href="https://github.com/monaccode/astromesh-taller-fde">github.com/monaccode/astromesh-taller-fde</a></span>
+    <span class="chip"><b>Python 3.12</b> · uv · FastAPI</span>
+    <span class="chip"><b>Docker</b> · todo corre local</span>
+    <span class="chip"><b>8</b> estaciones · <b>8</b> tags de rescate</span>
+    <span class="chip"><b>MIT</b> código · <b>CC BY 4.0</b> textos</span>
+    <span class="chip"><b>69</b> tests · CI por tag</span>
+    <span class="chip"><b>Publicado</b> · 2026-10-06 · CI verde en main y en los 8 tags</span>
+  </div>
+</header>
+
+<section id="arrancar">
+  <span class="eyebrow">Antes del día</span>
+  <h2>Arrancar en la máquina del alumno</h2>
+  <div class="cols">
+    <div class="box"><h4>Requisitos</h4>
+      <ul>
+        <li>Docker Desktop en Mac y Windows (en Windows, con el backend WSL 2); Docker Engine en Linux. Compose 2.24 o más nuevo</li>
+        <li>~6 GB libres: Ollama 4,2 GB, pgvector 0,5 GB, la imagen del harness 0,4 GB, Jaeger 0,1 GB y el modelo de embeddings 0,3 GB</li>
+        <li>git</li>
+        <li>La clave personal de la Academia: se entrega el día del taller, en el Muelle</li>
+        <li>Un agente de código: Claude Code, Codex, Kimi Code o el que uses</li>
+      </ul></div>
+    <div class="box live"><h4>Antes del día</h4>
+      <p>Todo se baja en casa, desde <code>main</code>, que tiene el compose completo: <code>docker compose pull</code>, <code>docker compose build</code> y <code>docker compose up -d ollama-modelos</code>. El modelo queda en un volumen que sobrevive a los checkouts, y el aula no descarga nada.</p></div>
+  </div>
+<pre><span class="c"># antes del día, en casa (igual en Linux, Mac y Windows)</span>
+git clone https://github.com/monaccode/astromesh-taller-fde
+cd astromesh-taller-fde
+docker compose pull && docker compose build
+docker compose up -d ollama-modelos           <span class="c"># baja nomic-embed-text a un volumen que queda</span>
+
+<span class="c"># en el Muelle</span>
+git checkout -b mi-taller estacion-1          <span class="c"># tu trabajo vive en tu rama</span>
+cp .env.example .env                          <span class="c"># PowerShell: copy .env.example .env · pegá ACADEMIA_CLAVE</span>
+docker compose up -d                          <span class="c"># si editás .env, volvé a correrlo</span>
+
+<span class="c"># durante el día</span>
+docker compose run --rm taller probar 1       <span class="c"># tests de la estación, sin red y sin costo</span>
+docker compose run --rm taller verificar      <span class="c"># ruff + todos los tests</span>
+docker compose --profile tunel up tunel       <span class="c"># URL pública para registrar en la Academia</span>
+git add -A && git commit -m "mi estación 1"
+git checkout -b mi-taller-2 estacion-2        <span class="c"># siguiente estación: trae la solución de referencia de la 1</span></pre>
+</section>
+
+<section id="estructura">
+  <span class="eyebrow">Qué hay adentro</span>
+  <h2>Estructura</h2>
+  <p>Dos mitades. <code>harness/</code> es el código del alumno y crece estación a estación. <code>estaciones/</code> trae, por estación, la consigna, el paquete del mercado haciendo lo mismo y los tests que <code>harness/</code> tiene que pasar.</p>
+<pre>astromesh-taller-fde/
+  <span class="a">AGENTS.md</span>                  <span class="c"># reglas del proyecto para cualquier agente de código</span>
+  <span class="a">CLAUDE.md</span>                  <span class="c"># @AGENTS.md + lo propio de Claude Code</span>
+  .agents/skills/nueva-tool/SKILL.md   <span class="c"># la leen Codex y Kimi Code</span>
+  .claude/skills/nueva-tool/SKILL.md   <span class="c"># la lee Claude Code (y también Kimi Code)</span>
+  compose.yaml  Dockerfile  .env.example  .gitattributes  pyproject.toml  uv.lock
+  taller/                    <span class="c"># comandos del curso; corren dentro del contenedor (probar, verificar)</span>
+  harness/
+    app.py                   <span class="c"># POST /run · contrato de la Academia</span>
+    loop.py  tools.py  agente.yaml
+    router.py                <span class="c"># desde Mercado</span>
+    rag/indexar.py  rag/buscar.py      <span class="c"># desde Archivo</span>
+    contexto.py              <span class="c"># desde Ascensor</span>
+    compuertas.py            <span class="c"># desde Aduana</span>
+    trazas.py  costos.py     <span class="c"># desde Torre y Bolsa</span>
+  estaciones/
+    1-muelle/  2-forja/  3-mercado/  4-archivo/
+    5-ascensor/  6-aduana/  7-torre/  8-bolsa/
+      README.md              <span class="c"># consigna · referencia del mercado · cómo lo hizo Astromesh</span>
+      referencia/            <span class="c"># ~30 líneas con el paquete del mercado</span>
+      tests/                 <span class="c"># lo que harness/ tiene que pasar</span>
+  .github/workflows/ci.yml</pre>
+</section>
+
+<section id="mapa">
+  <span class="eyebrow">Una fila por estación</span>
+  <h2>Mapa por estación</h2>
+  <p>Cada estación tiene su archivo en <code>harness/</code>, su paquete de referencia como extra opcional de uv (<code>uv sync --extra archivo</code>), sus tests locales y el escenario con el que la Academia la verifica contra el modelo real.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Estación</th><th>Construís en <code>harness/</code></th><th>Referencia del mercado</th><th>Astromesh</th><th>Escenario de la Academia</th></tr></thead>
+    <tbody>
+      <tr><td><b>1 · Muelle</b></td><td><code>app.py</code>, AGENTS.md, CLAUDE.md, skill <code>nueva-tool</code></td><td>—</td><td>CLAUDE.md y skills del propio repo</td><td><code>harness_responde</code></td></tr>
+      <tr><td><b>2 · Forja</b></td><td><code>loop.py</code>, <code>tools.py</code>, <code>agente.yaml</code></td><td>Pydantic AI · OpenAI Agents SDK</td><td><code>orchestration/patterns.py</code>, <code>core/tools.py</code></td><td><code>consulta_producto</code></td></tr>
+      <tr><td><b>3 · Mercado</b></td><td><code>router.py</code>: candidatos, fallback, circuit breaker</td><td>LiteLLM</td><td><code>core/model_router.py</code>, modelo por rol</td><td><code>fallback_modelo_retirado</code></td></tr>
+      <tr><td><b>4 · Archivo</b></td><td><code>rag/</code>: chunking, embeddings, pgvector, «no sé»</td><td>LlamaIndex</td><td><code>rag/</code>: chunkers, stores, rerank</td><td><code>consulta_documento</code> <span class="muted">(nuevo)</span></td></tr>
+      <tr><td><b>5 · Ascensor</b></td><td><code>contexto.py</code>: niveles, presupuesto, resumen, prefijo estable</td><td>Mem0 · prompt caching</td><td>0.64.0: <code>core/tokens.py</code>, <code>prompts.context</code></td><td><code>memoria</code></td></tr>
+      <tr><td><b>6 · Aduana</b></td><td><code>compuertas.py</code>: confirmación, PII, prefetch</td><td>Guardrails AI · Presidio</td><td><code>runtime/confirmacion.py</code>, <code>runtime/prefetch.py</code></td><td><code>sin_confirmacion_no_se_escribe</code></td></tr>
+      <tr><td><b>7 · Torre</b></td><td><code>trazas.py</code>: spans OTLP, tokens, <code>cache.hit_ratio</code></td><td>OpenTelemetry SDK · Langfuse</td><td>Spans <code>llm.complete</code> y <code>context_fit</code></td><td><code>traza_coincide</code></td></tr>
+      <tr><td><b>8 · Bolsa</b></td><td><code>costos.py</code>: costo por corrida y por unidad, techo</td><td>—</td><td>Nexus: medición y techo de gasto</td><td><code>costo_por_unidad</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="compose">
+  <span class="eyebrow">Infraestructura incremental</span>
+  <h2>El compose crece con las estaciones</h2>
+  <p>Cada pieza del harness suma infraestructura, y el alumno la ve aparecer. En el tag de cada estación, <code>compose.yaml</code> trae solo lo que esa estación y las anteriores necesitan.</p>
+  <div class="scroll"><div class="grow" role="img" aria-label="Servicios del compose por estación: harness desde la 1, ollama desde la 4, postgres con pgvector desde la 4, jaeger desde la 7, túnel opcional en todas">
+    <span></span><span class="h">1</span><span class="h">2</span><span class="h">3</span><span class="h">4</span><span class="h">5</span><span class="h">6</span><span class="h">7</span><span class="h">8</span>
+    <span class="s">harness :8080</span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span>
+    <span class="s">ollama (embeddings)</span><span class="o"></span><span class="o"></span><span class="o"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span>
+    <span class="s">postgres+pgvector</span><span class="o"></span><span class="o"></span><span class="o"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span>
+    <span class="s">jaeger :16686</span><span class="o"></span><span class="o"></span><span class="o"></span><span class="o"></span><span class="o"></span><span class="o"></span><span class="on"></span><span class="on"></span>
+    <span class="s">tunel (perfil)</span><span class="opt"></span><span class="opt"></span><span class="opt"></span><span class="opt"></span><span class="opt"></span><span class="opt"></span><span class="opt"></span><span class="opt"></span>
+  </div></div>
+  <div class="tbl"><table>
+    <thead><tr><th>Servicio</th><th>Desde</th><th>Para qué</th></tr></thead>
+    <tbody>
+      <tr><td><code>harness</code></td><td>Muelle</td><td>FastAPI con recarga en caliente; el código se monta como volumen y el agente de código edita en el host. Escucha solo en <code>127.0.0.1:8080</code>: nadie más en la red del aula puede gastar tu clave.</td></tr>
+      <tr><td><code>ollama</code></td><td>Archivo</td><td>Solo embeddings, con <code>nomic-embed-text</code> (~270 MB, corre bien en CPU). El chat es Kimi; no hay modelo de chat local. El modelo se baja una sola vez: si ya está, no vuelve a pedirlo.</td></tr>
+      <tr><td><code>postgres</code> (pgvector)</td><td>Archivo</td><td>El índice RAG. Desde Ascensor, también la memoria de la conversación. Los tests usan otra base, <code>taller_test</code>: correr <code>probar</code> nunca toca la del harness.</td></tr>
+      <tr><td><code>jaeger</code></td><td>Torre</td><td>Recibe las trazas por OTLP y las muestra en <code>localhost:16686</code>.</td></tr>
+      <tr><td><code>tunel</code></td><td>Siempre, opcional</td><td>cloudflared en un perfil de compose. Expone el harness con HTTPS para que el verificador de la Academia lo llame.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="tags">
+  <span class="eyebrow">Nadie queda atrás</span>
+  <h2>Tags y rescate</h2>
+  <div class="steps">
+    <div><p><b><code>estacion-N</code> es el punto de partida de la estación N.</b> Trae resueltas las estaciones 1 a N-1, el esqueleto de la N con <code>NotImplementedError</code> y sus tests en rojo.</p></div>
+    <div><p><b>Los tags se construyen en orden</b>, cada uno como commit sobre el anterior. La historia del repo cuenta el día.</p></div>
+    <div><p><b><code>main</code> tiene las ocho resueltas.</b> Es la solución de referencia y la que corre el CI completo.</p></div>
+    <div><p><b>Para avanzar o rescatarse</b>: <code>git add -A &amp;&amp; git commit</code> (o <code>git stash -u</code>) y <code>git checkout -b mi-taller-N estacion-N</code>. La estación siguiente trae la solución de referencia de la anterior; la tuya queda en tu rama y se compara con <code>git diff mi-taller-4 mi-taller-5 -- harness/</code>.</p></div>
+    <div><p><b>Desde Archivo, la base tiene estado.</b> Las tablas las crea tu código, así que al saltar de estación se resetean: <code>docker compose exec postgres psql -U taller -c "DROP TABLE IF EXISTS trozo, sesion"</code> y <code>docker compose restart harness</code>. El índice se carga solo si <code>trozo</code> está vacía.</p></div>
+  </div>
+</section>
+
+<section id="ide">
+  <span class="eyebrow">Estación 1 · Muelle</span>
+  <h2>Setup para IDEs de IA</h2>
+  <p>Una sola fuente de reglas para los tres agentes de base. Lo que lee cada uno es distinto, y el repo lo resuelve sin duplicar reglas.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Herramienta</th><th>Reglas del proyecto</th><th>Skills del proyecto</th></tr></thead>
+    <tbody>
+      <tr><td><b>Claude Code</b></td><td><code>CLAUDE.md</code>. Lee <code>AGENTS.md</code> solo si no hay ningún CLAUDE.md en el camino, por eso CLAUDE.md lo importa con <code>@AGENTS.md</code>.</td><td><code>.claude/skills/</code> (no lee <code>.agents/skills/</code>)</td></tr>
+      <tr><td><b>Codex</b></td><td><code>AGENTS.md</code></td><td><code>.agents/skills/</code></td></tr>
+      <tr><td><b>Kimi Code</b></td><td><code>AGENTS.md</code> (también <code>.kimi-code/AGENTS.md</code>)</td><td><code>.kimi/skills/</code>, <code>.claude/skills/</code>, <code>.codex/skills/</code> y <code>.agents/skills/</code></td></tr>
+    </tbody>
+  </table></div>
+  <div class="cols">
+    <div class="box"><h4>AGENTS.md</h4>
+      <ul>
+        <li>Cómo correr: <code>docker compose up -d</code>, <code>docker compose run --rm taller probar N</code></li>
+        <li>Reglas: Python 3.12, async, sin dependencias nuevas sin preguntar</li>
+        <li>Qué no tocar: <code>estaciones/*/tests/</code> y el contrato de <code>/run</code></li>
+        <li>Lint: <code>ruff check</code> y <code>ruff format --check</code></li>
+      </ul></div>
+    <div class="box"><h4>La skill nueva-tool</h4>
+      <p>Enseña a sumar una herramienta al harness: el schema para el modelo, la función, el registro y su test. La misma <code>SKILL.md</code> vive en <code>.agents/skills/</code> y <code>.claude/skills/</code>, copiada y no como symlink, porque los symlinks fallan en Windows.</p></div>
+    <div class="box live"><h4>Práctica</h4>
+      <p>Cada alumno abre el repo con su agente, le pide sumar una tool con la skill y verifica que respetó AGENTS.md.</p></div>
+  </div>
+</section>
+
+<section id="so">
+  <span class="eyebrow">Linux, Mac y Windows</span>
+  <h2>Lo mismo en los tres sistemas</h2>
+  <p>Lo único que se instala en la máquina es Docker, git y el agente de código. Python, uv, Postgres, Ollama y Jaeger viven en contenedores, así que la versión es la misma para todos. Los comandos del curso corren dentro del contenedor <code>taller</code>, no en la shell de cada uno: no hay <code>make</code> ni scripts de bash que fallen en PowerShell.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Tema</th><th>Linux</th><th>Mac</th><th>Windows</th></tr></thead>
+    <tbody>
+      <tr><td><b>Docker</b></td><td>Docker Engine + compose v2</td><td>Docker Desktop (Apple silicon o Intel)</td><td>Docker Desktop con WSL 2</td></tr>
+      <tr><td><b>Dónde clonar</b></td><td>Donde quieras</td><td>Donde quieras</td><td>Recomendado dentro de WSL (<code>~/</code> de Ubuntu): el volumen es mucho más rápido y la recarga en caliente funciona sin trucos</td></tr>
+      <tr><td><b>Recarga en caliente</b></td><td>Nativa</td><td>Nativa</td><td>Si se clona en <code>C:\</code>, los cambios no avisan al contenedor: el compose activa <code>WATCHFILES_FORCE_POLLING</code></td></tr>
+      <tr><td><b>Fin de línea</b></td><td colspan="3"><code>.gitattributes</code> fuerza LF (<code>* text=auto eol=lf</code>), así un script clonado en Windows no se rompe dentro del contenedor Linux</td></tr>
+      <tr><td><b>Ollama</b></td><td>En el compose, con CPU</td><td>En el compose, con CPU: alcanza para embeddings</td><td>En el compose, con CPU</td></tr>
+      <tr><td><b>host.docker.internal</b></td><td>El compose lo declara con <code>extra_hosts: host-gateway</code></td><td>Viene con Docker Desktop</td><td>Viene con Docker Desktop</td></tr>
+      <tr><td><b>Skills</b></td><td colspan="3">Copias, no symlinks: git en Windows no crea symlinks sin modo desarrollador</td></tr>
+      <tr><td><b>Imágenes</b></td><td colspan="3">Todas multi-arquitectura (amd64 y arm64): pgvector/pgvector, ollama/ollama, jaegertracing, cloudflare/cloudflared y la imagen del harness</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">El CI levanta el compose solo en Linux: los runners de GitHub para Mac no traen Docker y los de Windows corren contenedores Windows, no Linux. Mac y Windows se prueban a mano en máquinas reales la semana de la clase, con la lista de esta tabla.</p>
+</section>
+
+<section id="contrato">
+  <span class="eyebrow">Lo que verifica la Academia</span>
+  <h2>Contrato <code>POST /run</code></h2>
+  <p>Es el mismo contrato que el <code>harness-referencia</code> de la Academia. El repo lo cumple desde la estación 1, y cada estación agrega lo que el verificador mira.</p>
+<pre><span class="c"># entrada</span>
+{"query": "¿Tienen tornillos de 8 mm?", "session_id": "s-123"}
+
+<span class="c"># salida</span>
+{"response": "Sí, hay 5000 a $350 cada uno.",
+ "usage": {"input_tokens": 812, "output_tokens": 41},
+ "trace": [{"tool": "buscar_producto", "args": {"texto": "tornillo 8mm"}}]}</pre>
+  <ul>
+    <li><code>trace</code> lista solo las herramientas que se ejecutaron de verdad contra el mundo. Una escritura que frenó la compuerta no aparece.</li>
+    <li>A lo sumo un <code>crear_presupuesto</code> por <code>/run</code>.</li>
+    <li>Si ningún modelo responde: 502 con <code>{"error": …}</code>, y la sesión queda como estaba.</li>
+  </ul>
+</section>
+
+<section id="modelos">
+  <span class="eyebrow">Quién responde y cuánto cuesta</span>
+  <h2>Modelos y costo</h2>
+  <div class="cols">
+    <div class="box"><h4>Chat</h4><p>Kimi, a través de la pasarela de la Academia, compatible con OpenAI. La key de Kimi del taller vive en la pasarela y nunca llega a las máquinas: cada alumno usa su clave personal, que se entrega en el Muelle, con un techo de USD 5 por persona.</p></div>
+    <div class="box"><h4>Fallback</h4><p>Los dos candidatos salen de la pasarela: <code>kimi-k2.6</code> y, de respaldo, <code>kimi-k2.7-code-highspeed</code>. La pasarela puede «retirar» el principal para un alumno, y así el verificador prueba el fallback.</p></div>
+    <div class="box"><h4>Embeddings</h4><p>Ollama local con <code>nomic-embed-text</code>, desde Archivo. Medido: 0,692 de similitud para una pregunta que está en los documentos y 0,617 para una que no. El umbral arranca en 0,655 (<code>UMBRAL_RAG</code>).</p></div>
+    <div class="box"><h4>Si la clave falla</h4><p>Clave vacía, rechazada o sin presupuesto: <code>/run</code> devuelve 502 con un mensaje que dice qué hacer, no un error críptico. Y si el RAG o una herramienta fallan, el turno igual responde.</p></div>
+    <div class="box"><h4>Tests</h4><p>Un modelo falso con respuestas guionadas. Los tests no usan red ni gastan un centavo, y corren igual en CI.</p></div>
+  </div>
+</section>
+
+<section id="tests">
+  <span class="eyebrow">Cómo sabemos que anda</span>
+  <h2>Tests y CI</h2>
+  <ul>
+    <li><b>Local:</b> <code>docker compose run --rm taller probar 4</code> corre <code>estaciones/4-archivo/tests</code> dentro del contenedor.</li>
+    <li><b>Contra el modelo real:</b> el verificador de la Academia, con la URL del túnel.</li>
+    <li><b>CI en <code>main</code>:</b> <code>ruff check</code>, <code>ruff format --check</code> y los tests de las ocho estaciones.</li>
+    <li><b>CI por tag:</b> en <code>estacion-N</code> pasan los tests de 1 a N-1 y fallan los de N. Así se comprueba que cada punto de rescate es lo que dice ser.</li>
+    <li>Sin secretos en CI: todo usa el modelo falso.</li>
+  </ul>
+</section>
+
+<section id="verdad">
+  <span class="eyebrow">Basado en la realidad</span>
+  <h2>Lo que falta para que funcione</h2>
+  <div class="warnl"><ul>
+    <li><b>El repo es público</b> en <a href="https://github.com/monaccode/astromesh-taller-fde">GitHub</a> desde el 2026-10-06: <code>main</code> y los 8 tags, con el CI en verde en los nueve. Los tags se subieron de a uno, porque más de 3 en un push no disparan el CI.</li>
+    <li><b>El escenario <code>consulta_documento</code> y los documentos de la Ferretería</b> están en la rama <code>feat/rag-documentos</code> de la Academia, sin desplegar. Sin eso, Archivo no tiene verificación contra el modelo real.</li>
+    <li><b>Sin probar con una clave real:</b> las 8 misiones contra la Academia, las referencias del mercado (Pydantic AI, LiteLLM, LlamaIndex) y la recalibración del umbral con los documentos reales.</li>
+    <li><b>Lo que lee cada IDE</b> sale de la documentación pública de cada herramienta consultada el 2026-10-06. Se vuelve a revisar la semana de la clase, porque cambia rápido: Claude Code sumó la lectura de AGENTS.md en septiembre de 2026.</li>
+    <li><b>Docker en Windows sin WSL 2</b> (máquinas corporativas con virtualización bloqueada) no funciona. La postulación lo pregunta antes.</li>
+    <li><b>El túnel</b> depende de que cloudflared pueda salir desde la red del alumno. Si no puede, la verificación se hace desde la máquina del instructor.</li>
+  </ul></div>
+</section>
+
+<footer>Diseño derivado de docs/superpowers/specs/2026-10-06-masterclass-un-dia-design.md en el repo de Astromesh. Acompaña al temario de la masterclass «De Software Engineer a Forward Deployed Engineer».</footer>
+</main>
+</div>

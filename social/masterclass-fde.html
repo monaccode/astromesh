@@ -2,7 +2,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=JetBrains+Mono:wght@400;600&display=swap">
 <style>
-/* Layout: documento de curso tipo "consola de misión" — índice fijo a la izquierda en desktop, módulos como bitácora de vuelo. Design system Mission Control de Astromesh. */
+/* Layout: documento de curso tipo "consola de misión" — índice fijo a la izquierda en desktop, estaciones como bitácora de vuelo de un día. Design system Mission Control de Astromesh. */
 :root {
   --bg: #f4f8fb; --surface: #ffffff; --fg: #0b1824; --muted: #4f6474; --line: #d5e1ea;
   --accent: #0284a8; --accent-soft: #e0f4fa; --amber: #b45309; --amber-soft: #fdf3e2;
@@ -38,48 +38,59 @@ section { display: grid; gap: 18px; scroll-margin-top: 24px; }
 code, .mono { font-family: var(--f-mono); font-size: .86em; }
 ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; max-width: 68ch; }
 
-/* Hero */
 .hero { display: grid; gap: 20px; padding-bottom: 32px; border-bottom: 1px solid var(--line); }
 .hero .lede { font-size: 1.2rem; color: var(--muted); max-width: 60ch; }
 .facts { display: flex; flex-wrap: wrap; gap: 10px; }
 .chip { font: 12px/1 var(--f-mono); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--surface); }
 .chip b { color: var(--fg); font-weight: 600; }
+.chip.promo { border-color: var(--amber); background: var(--amber-soft); color: var(--amber); }
+.chip.promo b { color: var(--amber); font-size: 14px; }
+.chip.promo s { color: var(--muted); }
 
-/* Telemetry strip */
 .telemetry { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .telemetry div { background: var(--surface); padding: 14px 16px; display: grid; gap: 4px; }
 .telemetry .n { font: 600 1.5rem/1 var(--f-mono); color: var(--accent); font-variant-numeric: tabular-nums; }
 .telemetry .k { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
 
-/* Table */
 .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
 table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 14.5px; }
 th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font: 600 11px/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--surface); }
 tr:last-child td { border-bottom: 0; }
+td.t { font-family: var(--f-mono); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+tr.pausa td { background: var(--amber-soft); color: var(--amber); font-weight: 600; }
 
-/* Modules */
-.mod { display: grid; grid-template-columns: 72px minmax(0,1fr); gap: 20px; padding-top: 28px; border-top: 1px solid var(--line); }
-.mod .idx { font: 600 13px/1 var(--f-mono); color: var(--accent); display: grid; gap: 8px; align-content: start; }
-.mod .idx span { color: var(--muted); font-weight: 400; }
+.mod { display: grid; grid-template-columns: 88px minmax(0,1fr); gap: 20px; padding-top: 28px; border-top: 1px solid var(--line); }
+.mod .idx { font: 600 13px/1.2 var(--f-mono); color: var(--accent); display: grid; gap: 6px; align-content: start; }
+.mod .idx span { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .mod .body { min-width: 0; display: grid; gap: 14px; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; }
+.mod h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; align-content: start; }
 .box h4 { margin: 0; font: 600 11px/1.3 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .box.live { border-color: var(--accent); background: var(--accent-soft); }
 .box.live h4 { color: var(--accent); }
 .src { font: 12px/1.5 var(--f-mono); color: var(--muted); overflow-wrap: anywhere; }
+.nuevo { font: 600 10.5px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 4px 6px; }
 @media (max-width: 560px) { .mod { grid-template-columns: minmax(0,1fr); gap: 8px; } .mod .idx { grid-auto-flow: column; justify-content: start; gap: 12px; } }
 
-/* Superinteligencia moments */
 .si { border: 1px solid var(--amber); background: var(--amber-soft); border-radius: 8px; padding: 16px 18px; display: grid; gap: 8px; }
 .si .eyebrow { color: var(--amber); }
 
-/* Pipeline */
 .pipe { display: flex; flex-wrap: wrap; gap: 6px; font: 12.5px/1 var(--f-mono); }
 .pipe span { padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
 .pipe i { color: var(--accent); font-style: normal; align-self: center; }
 pre { margin: 0; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; font: 13px/1.55 var(--f-mono); }
+pre .c { color: var(--muted); }
+
+/* Niveles del prompt: de abajo (estable, cacheable) hacia arriba (cambia por turno) */
+.niveles { display: grid; gap: 4px; max-width: 560px; font: 12.5px/1.3 var(--f-mono); }
+.niveles div { display: grid; grid-template-columns: 26px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.niveles b { color: var(--accent); }
+.niveles small { color: var(--muted); }
+.niveles .fijo { border-left: 3px solid var(--accent); }
+.niveles .var { border-left: 3px solid var(--amber); }
+.niveles .var small { color: var(--amber); }
 
 .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
 .flow div { display: grid; gap: 4px; padding: 12px 14px; border-top: 2px solid var(--accent); background: var(--surface); }
@@ -113,36 +124,41 @@ a { color: var(--accent); }
   <a href="#formato">Formato</a>
   <a href="#tesis">Tesis</a>
   <a href="#que-es">¿Qué es un harness?</a>
-  <a href="#comparativa">Frameworks y librerías</a>
-  <a href="#lineas">Líneas para LinkedIn</a>
+  <a href="#dia">El día</a>
+  <a href="#repo">El repo del taller</a>
   <a href="#herramientas">Herramientas</a>
+  <a href="#comparativa">Frameworks y librerías</a>
+  <span class="lbl">Estaciones</span>
+  <a href="#e1">1 · Muelle</a>
+  <a href="#e2">2 · Forja</a>
+  <a href="#e3">3 · Mercado</a>
+  <a href="#e4">4 · Archivo</a>
+  <a href="#e5">5 · Ascensor</a>
+  <a href="#e6">6 · Aduana</a>
+  <a href="#e7">7 · Torre</a>
+  <a href="#e8">8 · Bolsa</a>
+  <span class="lbl">Convocatoria</span>
+  <a href="#lineas">Líneas para LinkedIn</a>
   <a href="#postulacion">Postulación</a>
   <a href="#rol">SWE → FDE</a>
-  <span class="lbl">Módulos</span>
-  <a href="#m0">0 · El rol</a>
-  <a href="#m1">1 · Nacimiento</a>
-  <a href="#m2">2 · El loop</a>
-  <a href="#m3">3 · CLARUS</a>
-  <a href="#m4">4 · Compuertas y capas</a>
-  <a href="#m5">5 · Ecosistema</a>
-  <a href="#m6">6 · Paralelos en la nube</a>
-  <a href="#m7">7 · El oficio</a>
   <span class="lbl">Trabajo</span>
-  <a href="#harness">El harness, por pasos</a>
   <a href="#verdad">Qué no vamos a decir</a>
   <a href="#abierto">Para iterar</a>
 </nav>
 
 <main>
 <header class="hero">
-  <span class="eyebrow">Astromesh · Masterclass en vivo · Borrador v0.7 · 2026-10-05</span>
+  <span class="eyebrow">Astromesh · Masterclass en vivo · Borrador v0.9 · 2026-10-06</span>
   <h1>De Software Engineer a Forward Deployed Engineer</h1>
-  <p class="lede">Construimos un harness de agentes desde cero, en vivo, para entender qué hay adentro de un agente y de un ecosistema agéntico. Después lo comparamos con lo que ofrecen las nubes y con un producto real: CLARUS, construido sobre Astromesh.</p>
+  <p class="lede">Un día para construir un harness de agentes desde cero. Ocho estaciones, una pieza por estación: el loop, el router de modelos, el RAG, el contexto por niveles, el caché de prompts, las compuertas, las trazas y el costo. En cada una vemos qué paquete del mercado la resuelve, cómo la resolvió Astromesh, y la escribimos nosotros.</p>
   <div class="facts" id="formato">
+    <span class="chip"><b>Sábado 24 de octubre</b> · 09:00 a 18:00 · un break</span>
     <span class="chip"><b>Por postulación</b> · se evalúa el perfil de LinkedIn</span>
+    <span class="chip promo">Precio promocional <b>USD 97</b> · antes <s>USD 127</s></span>
     <span class="chip"><b>12</b> seleccionados · <b>9</b> pagan · <b>3</b> gratis por sorteo</span>
-    <span class="chip"><b>En vivo</b> · foro cerrado</span>
-    <span class="chip"><b>Práctica</b> con cada participante</span>
+    <span class="chip"><b>En vivo</b> · en la Academia Astromesh</span>
+    <span class="chip"><b>Linux, Mac o Windows</b> · todo corre en Docker</span>
+    <span class="chip"><b>Repo del taller</b> · <a href="https://github.com/monaccode/astromesh-taller-fde">github.com/monaccode/astromesh-taller-fde</a></span>
     <span class="chip"><b>Claude Code · Codex · Kimi Code</b> · o la IA que prefieras</span>
   </div>
 </header>
@@ -150,24 +166,21 @@ a { color: var(--accent); }
 <section id="tesis">
   <span class="eyebrow">La tesis</span>
   <h2>Hacer un agente de IA es el 10% del trabajo</h2>
-  <p>Cualquiera arma un agente en un notebook. El FDE es quien lo pone frente a un cliente, decide qué hace el modelo y qué no, mide cuánto cuesta cada conversación y responde cuando algo se rompe un lunes a las 3 de la mañana. Ese otro 90% lo contamos con lo que funcionó, lo que medimos y lo que salió mal mientras construíamos Astromesh y lo poníamos a atender clientes en CLARUS.</p>
-  <p>Por eso no vamos a enseñar a usar un framework. Cada participante construye su propio harness, pieza por pieza, y en cada paso lo contrastamos con cómo lo resolvió Astromesh. Al final ese mismo agente corre también en la nube, y medimos qué se gana y qué se pierde.</p>
+  <p>Cualquiera arma un agente en un notebook. El FDE es quien lo pone frente a un cliente, decide qué hace el modelo y qué no, mide cuánto cuesta cada conversación y responde cuando algo se rompe un lunes a las 3 de la mañana. Ese otro 90% lo contamos con lo que funcionó, lo que medimos y lo que salió mal mientras construíamos Astromesh y lo poníamos a correr agentes en producción.</p>
+  <p>Por eso no vamos a enseñar a usar un framework. Cada participante construye su propio harness, pieza por pieza, sobre un repo público que crece estación a estación. En cada paso lo contrastamos con cómo lo resolvió Astromesh, y el verificador de la Academia lo prueba contra un modelo real.</p>
   <div class="telemetry" aria-label="Lo que medimos">
-    <div><span class="n">USD 0,084</span><span class="k">costo de una sesión real de PRESTO, 5 invocaciones</span></div>
-    <div><span class="n">2,6%</span><span class="k">error del replay al predecir ese costo</span></div>
-    <div><span class="n">12 / 12</span><span class="k">corridas cumplidas, 0 confirmaciones falsas</span></div>
-    <div><span class="n">55 ms</span><span class="k">prefetch, contra ~5 s de un viaje al LLM</span></div>
+    <div><span class="n">86–88%</span><span class="k">del prompt servido desde caché cuando el prefijo no cambia</span></div>
+    <div><span class="n">55 ms</span><span class="k">prefetch, contra ~5 s de un viaje al LLM, en un agente en producción</span></div>
     <div><span class="n">+164%</span><span class="k">a +2839%: lo que costó Glyph frente a ReAct</span></div>
     <div><span class="n">10 · 17 · 7</span><span class="k">equivalentes, parciales y sin homólogo frente a GCP</span></div>
-    <div><span class="n">86–88%</span><span class="k">del prompt servido desde caché cuando el prefijo es estable</span></div>
+    <div><span class="n">8 / 8</span><span class="k">misiones del harness de referencia con el modelo real, por ~USD 0,013</span></div>
   </div>
   <div class="telemetry" aria-label="Astromesh en números">
     <div><span class="n">7</span><span class="k">meses: del primer commit (2026-03-06) a hoy</span></div>
-    <div><span class="n">v0.63.0</span><span class="k">versión actual del core</span></div>
-    <div><span class="n">1.044</span><span class="k">commits · 151 tags</span></div>
-    <div><span class="n">2.027</span><span class="k">tests en el core</span></div>
+    <div><span class="n">v0.64.0</span><span class="k">versión actual del core</span></div>
+    <div><span class="n">1.108</span><span class="k">commits · 152 tags</span></div>
+    <div><span class="n">2.043</span><span class="k">tests en el core</span></div>
     <div><span class="n">14</span><span class="k">componentes en el ecosistema</span></div>
-    <div><span class="n">v1.197</span><span class="k">CLARUS, construida sobre Astromesh</span></div>
   </div>
 </section>
 
@@ -181,28 +194,29 @@ a { color: var(--accent); }
   </div>
   <div class="anat" aria-label="El modelo en el centro, rodeado por las piezas del harness">
     <div class="ring">
-      <span>Loop</span><span>Herramientas</span><span>Memoria</span><span>Contexto y prompt</span>
+      <span>Loop y tools</span><span>Router</span><span>RAG</span><span>Memoria y contexto</span>
       <div class="core"><b>Modelo</b><small>entiende, razona y decide</small></div>
-      <span>Compuertas</span><span>Router de modelos</span><span>Costos y trazas</span><span>Canales y tenants</span>
+      <span>Caché de prompts</span><span>Compuertas</span><span>Trazas</span><span>Costos</span>
     </div>
   </div>
   <div class="tbl"><table>
-    <thead><tr><th>Pieza del harness</th><th>Qué hace</th><th>Lo construimos en</th></tr></thead>
+    <thead><tr><th>Pieza del harness</th><th>Qué hace</th><th>Estación</th></tr></thead>
     <tbody>
-      <tr><td><b>Loop</b></td><td>Llama al modelo, ejecuta la herramienta que pidió, le devuelve el resultado y repite hasta que responde. Corta si se pasa de vueltas.</td><td>M2</td></tr>
-      <tr><td><b>Herramientas</b></td><td>Le describe al modelo qué puede hacer y ejecuta de verdad esas acciones: buscar un producto, crear un presupuesto.</td><td>M2</td></tr>
-      <tr><td><b>Memoria</b></td><td>Guarda la conversación y decide cuánto de ella vuelve a entrar en cada llamada.</td><td>M2</td></tr>
-      <tr><td><b>Contexto y prompt</b></td><td>Arma lo que el modelo lee: instrucciones, datos del cliente, documentos relevantes.</td><td>M2 · M4</td></tr>
-      <tr><td><b>Compuertas</b></td><td>Frenan lo que no debe pasar: pedir un sí antes de escribir, tapar datos personales, cortar si se pasa de costo.</td><td>M4</td></tr>
-      <tr><td><b>Capas deterministas</b></td><td>Hacen sin el modelo lo que no necesita razonamiento: búsquedas previas, cálculos de dinero.</td><td>M4</td></tr>
-      <tr><td><b>Router de modelos</b></td><td>Elige qué modelo usar y cambia a otro si el primero falla o lo retiran.</td><td>M4</td></tr>
-      <tr><td><b>Costos y trazas</b></td><td>Registra qué pasó en cada corrida y cuánto costó.</td><td>M4 · M5</td></tr>
-      <tr><td><b>Canales y tenants</b></td><td>Trae los mensajes desde WhatsApp o un webchat y separa a cada cliente con sus límites.</td><td>M5</td></tr>
+      <tr><td><b>Loop</b></td><td>Llama al modelo, ejecuta la herramienta que pidió, le devuelve el resultado y repite hasta que responde. Corta si se pasa de vueltas.</td><td>Forja</td></tr>
+      <tr><td><b>Herramientas</b></td><td>Le describe al modelo qué puede hacer y ejecuta de verdad esas acciones: buscar un producto, crear un presupuesto.</td><td>Forja</td></tr>
+      <tr><td><b>Router de modelos</b></td><td>Elige qué modelo usar y cambia a otro si el primero falla o lo retiran.</td><td>Mercado</td></tr>
+      <tr><td><b>RAG</b></td><td>Indexa documentos y trae al prompt solo los pedazos que responden la pregunta. Si no hay nada, el agente dice que no sabe.</td><td>Archivo</td></tr>
+      <tr><td><b>Memoria y contexto</b></td><td>Guarda la conversación y decide cuánto vuelve a entrar en cada llamada, según la ventana del modelo.</td><td>Ascensor</td></tr>
+      <tr><td><b>Caché de prompts</b></td><td>Ordena el prompt para que el proveedor sirva desde caché lo que no cambia entre turnos.</td><td>Ascensor</td></tr>
+      <tr><td><b>Compuertas</b></td><td>Frenan lo que no debe pasar: pedir un sí antes de escribir, tapar datos personales, cortar si se pasa de costo.</td><td>Aduana</td></tr>
+      <tr><td><b>Capas deterministas</b></td><td>Hacen sin el modelo lo que no necesita razonamiento: búsquedas previas, cálculos de dinero.</td><td>Aduana</td></tr>
+      <tr><td><b>Trazas</b></td><td>Registra qué pasó en cada corrida: qué modelo, qué tools, cuántos tokens, cuánto vino del caché.</td><td>Torre</td></tr>
+      <tr><td><b>Costos</b></td><td>Convierte tokens en dólares por corrida y por unidad de trabajo, y corta en el techo.</td><td>Bolsa</td></tr>
     </tbody>
   </table></div>
   <div class="cols">
-    <div class="box"><h4>Un ejemplo de CLARUS</h4>
-      <p>Cuando PRESTO pregunta "¿Te armo el presupuesto con esto?", esa frase la escribe el modelo. Pero que el presupuesto no se cree hasta que el cliente diga que sí lo garantiza el harness. Si dependiera solo del modelo, un día se lo saltearía.</p></div>
+    <div class="box"><h4>Un ejemplo en la Ferretería Orbital</h4>
+      <p>Cuando el agente vendedor pregunta "¿Te armo el presupuesto con esto?", esa frase la escribe el modelo. Pero que el presupuesto no se cree hasta que el cliente diga que sí lo garantiza el harness. Si dependiera solo del modelo, un día se lo saltearía.</p></div>
     <div class="box"><h4>Lo que un harness no es</h4>
       <ul>
         <li>No es un prompt más largo: un prompt pide, el harness garantiza.</li>
@@ -215,10 +229,63 @@ a { color: var(--accent); }
   <p class="muted">En software el término ya existía: un <em>test harness</em> es el código que rodea a una pieza para ejecutarla y observarla. La idea es la misma.</p>
 </section>
 
+<section id="dia">
+  <span class="eyebrow">Agenda</span>
+  <h2>El día, en ocho estaciones</h2>
+  <p>Las estaciones son los distritos de la Academia. Cada una suma una pieza al harness, y el verificador la prueba contra el modelo real antes de pasar a la siguiente. El que se atrasa salta al punto de partida de la estación siguiente con un <code>git checkout</code>.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Hora</th><th>Estación</th><th>Pieza</th><th>El verificador comprueba</th></tr></thead>
+    <tbody>
+      <tr><td class="t">09:00–09:50</td><td><b>1 · Muelle</b></td><td>Setup del proyecto para IA, rol FDE, <code>/run</code> responde</td><td><code>harness_responde</code></td></tr>
+      <tr><td class="t">09:50–11:00</td><td><b>2 · Forja</b></td><td>Loop, tools, agente como YAML</td><td><code>consulta_producto</code></td></tr>
+      <tr><td class="t">11:00–11:50</td><td><b>3 · Mercado</b></td><td>Router de modelos y fallback</td><td><code>fallback_modelo_retirado</code></td></tr>
+      <tr><td class="t">11:50–13:00</td><td><b>4 · Archivo</b></td><td>RAG: indexar, recuperar, decir «no sé»</td><td><code>consulta_documento</code></td></tr>
+      <tr class="pausa"><td class="t">13:00–14:00</td><td colspan="3">Almuerzo</td></tr>
+      <tr><td class="t">14:00–15:10</td><td><b>5 · Ascensor</b></td><td>Contexto por niveles, memoria, caché de prompts</td><td><code>memoria</code></td></tr>
+      <tr><td class="t">15:10–16:00</td><td><b>6 · Aduana</b></td><td>Compuertas y capas deterministas</td><td><code>sin_confirmacion_no_se_escribe</code></td></tr>
+      <tr><td class="t">16:00–16:50</td><td><b>7 · Torre</b></td><td>Observabilidad: trazas, tokens, caché</td><td><code>traza_coincide</code></td></tr>
+      <tr><td class="t">16:50–18:00</td><td><b>8 · Bolsa</b></td><td>Costo por unidad, precio, la nube, pitch final</td><td><code>costo_por_unidad</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="repo">
+  <span class="eyebrow">Con qué trabajamos</span>
+  <h2>El repo del taller</h2>
+  <p>Cada participante clona <a href="https://github.com/monaccode/astromesh-taller-fde"><code>monaccode/astromesh-taller-fde</code></a>, un repo público que arranca como un esqueleto que responde <code>POST /run</code> y termina como un harness completo. Todo corre en Docker, igual en Linux, Mac y Windows. Solo hace falta instalar Docker, git y el agente de código.</p>
+  <div class="cols">
+    <div class="box"><h4>Una carpeta por estación</h4>
+      <p>La consigna, el paquete del mercado haciendo lo mismo en unas 30 líneas, y los tests que el harness tiene que pasar, sin red y sin costo.</p></div>
+    <div class="box"><h4>Un tag por estación</h4>
+      <p><code>estacion-N</code> trae resueltas las anteriores. Al terminar una estación, cada uno commitea la suya y sigue con <code>git checkout -b mi-taller-N estacion-N</code>: la siguiente trae la solución de referencia y la tuya queda en tu rama para compararla. Nadie queda atrás por un error en la mañana.</p></div>
+    <div class="box"><h4>El compose crece</h4>
+      <p>Archivo suma Postgres con pgvector y Ollama para los embeddings, y Torre suma Jaeger. La infraestructura aparece cuando la pieza la necesita.</p></div>
+  </div>
+  <div class="box live"><h4>Antes del día</h4>
+    <p>Hay que bajar unos 6 GB: la imagen de Ollama sola pesa 4,2 GB. Pedimos clonar el repo y correr <code>docker compose pull</code>, <code>docker compose build</code> y <code>docker compose up -d ollama-modelos</code> en casa, para no depender de la red del aula.</p></div>
+  <pre>git clone https://github.com/monaccode/astromesh-taller-fde</pre>
+  <p><a href="https://github.com/monaccode/astromesh-taller-fde">Abrir el repo en GitHub →</a> · <a href="https://claude.ai/artifact/TjyDB3sFV5ikkhej2sLHk1">Diseño completo del repo →</a></p>
+</section>
+
+<section id="herramientas">
+  <span class="eyebrow">Con qué programamos</span>
+  <h2>Herramientas de desarrollo</h2>
+  <p>El harness se escribe con un agente de código al lado. Usamos tres como base y cada participante puede traer la IA que ya usa: lo que enseñamos es el harness, no la herramienta. Lo que sí unificamos es cómo se le explica el proyecto a cualquiera de ellos.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Herramienta</th><th>Reglas del proyecto</th><th>Skills del proyecto</th></tr></thead>
+    <tbody>
+      <tr><td><b>Claude Code</b> · Anthropic</td><td><code>CLAUDE.md</code>, que importa <code>AGENTS.md</code> con <code>@AGENTS.md</code></td><td><code>.claude/skills/</code></td></tr>
+      <tr><td><b>Codex</b> · OpenAI</td><td><code>AGENTS.md</code></td><td><code>.agents/skills/</code></td></tr>
+      <tr><td><b>Kimi Code</b> · Moonshot</td><td><code>AGENTS.md</code></td><td><code>.agents/skills/</code> y también <code>.claude/skills/</code></td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Cualquier otra IA sirve: Cursor, Gemini, Copilot o un modelo local. Lo único que pedimos es que el participante pueda leer y explicar el código que su asistente escribe.</p>
+</section>
+
 <section id="comparativa">
   <span class="eyebrow">Mapa del terreno</span>
   <h2>Astromesh frente a los frameworks y librerías populares</h2>
-  <p>Un FDE no elige herramientas por moda. Para cada pieza del harness hay que decidir si se construye, se adopta una librería o se usa un servicio gestionado. Esta comparación acompaña cada módulo: primero construimos la pieza a mano, después vemos qué la resuelve en el mercado y cómo la resolvió Astromesh.</p>
+  <p>Un FDE no elige herramientas por moda. Para cada pieza del harness hay que decidir si se construye, se adopta una librería o se usa un servicio gestionado. Esta comparación acompaña cada estación: primero vemos qué la resuelve en el mercado, después cómo la resolvió Astromesh, y la construimos.</p>
 
   <h3>Frameworks de agentes</h3>
   <div class="tbl"><table>
@@ -232,28 +299,28 @@ a { color: var(--accent); }
       <tr><td><b>Google ADK</b></td><td>Agentes secuenciales, paralelos y en loop, con despliegue en Vertex AI Agent Engine.</td><td>Lo medimos con Prisma: 10 equivalentes, 17 parciales y 7 sin homólogo frente a Astromesh.</td></tr>
       <tr><td><b>Claude Agent SDK</b></td><td>El harness de Claude Code como librería: herramientas, contexto y permisos.</td><td>Centrado en modelos de Anthropic y en agentes que trabajan sobre archivos y terminal.</td></tr>
       <tr><td><b>Pydantic AI</b></td><td>Tipado fuerte, salida estructurada validada, buena experiencia en Python.</td><td>Es una librería de agente; el runtime y la operación los ponés vos.</td></tr>
-      <tr class="am"><td><b>Astromesh</b></td><td>Agente como YAML, 7 patrones, modelo por rol con fallback, compuertas que el modelo no puede saltear, y despliegue propio: nodo, appliance, Kubernetes, multi-tenant.</td><td>Comunidad chica y siete meses de vida. Menos integraciones listas que LangChain.</td></tr>
+      <tr class="am"><td><b>Astromesh</b></td><td>Agente como YAML, 7 patrones, modelo por rol con fallback, contexto con presupuesto real y prefijo cacheable, compuertas que el modelo no puede saltear, y despliegue propio: nodo, appliance, Kubernetes, multi-tenant.</td><td>Comunidad chica y siete meses de vida. Menos integraciones listas que LangChain.</td></tr>
     </tbody>
   </table></div>
 
   <h3>Librerías por pieza del harness</h3>
   <div class="tbl"><table>
-    <thead><tr><th>Pieza</th><th>Opciones populares</th><th>Cómo lo resuelve Astromesh</th><th>Módulo</th></tr></thead>
+    <thead><tr><th>Pieza</th><th>Opciones populares</th><th>Cómo lo resuelve Astromesh</th><th>Estación</th></tr></thead>
     <tbody>
-      <tr><td><b>Loop y orquestación</b></td><td>LangGraph, CrewAI, OpenAI Agents SDK, Google ADK</td><td>7 patrones y cadenas declarativas que se compilan a un workflow al arrancar</td><td>M2 · M5</td></tr>
-      <tr><td><b>Acceso a modelos</b></td><td>LiteLLM, OpenRouter, Portkey</td><td>ModelRouter con proveedores propios y LiteLLM como fuente; circuit breaker por rol</td><td>M4</td></tr>
-      <tr><td><b>Salida estructurada</b></td><td>Instructor, Pydantic AI, Outlines</td><td><code>output_schema</code> en el YAML del agente</td><td>M2</td></tr>
-      <tr><td><b>Herramientas</b></td><td>MCP, function calling nativo, Composio</td><td>9 tipos de tool, MCP como cliente y como servidor, 18 incluidas</td><td>M2</td></tr>
-      <tr><td><b>Memoria</b></td><td>Mem0, Zep, Letta</td><td>Conversacional, semántica y episódica; el presupuesto del historial sale de la ventana del modelo y el resumen lo hace un rol del agente</td><td>M2</td></tr>
-      <tr><td><b>RAG y vectores</b></td><td>LlamaIndex, Haystack · pgvector, Qdrant, Chroma, FAISS, Pinecone</td><td>Pipeline propio: 4 chunkers, 4 vector stores, reranking</td><td>M4</td></tr>
-      <tr><td><b>Caché y compresión de prompts</b></td><td>Prompt caching de Anthropic y OpenAI · LLMLingua · DSPy</td><td><code>prompts.context</code>: lo que cambia por consulta va al final y el prefijo queda cacheable. Compresión y optimización offline todavía no.</td><td>M4</td></tr>
-      <tr><td><b>Guardrails</b></td><td>Guardrails AI, NeMo Guardrails, Presidio, Llama Guard</td><td>PII, temas, largo y costo; confirmación y modo propose para las escrituras</td><td>M4</td></tr>
-      <tr><td><b>Ejecución durable</b></td><td>Temporal, Inngest, checkpointers de LangGraph</td><td>Workflow con estado en Postgres; las cadenas nacen durables</td><td>M5</td></tr>
-      <tr><td><b>Observabilidad</b></td><td>Langfuse, LangSmith, Arize Phoenix, OpenTelemetry</td><td>OpenTelemetry, Prometheus y costo por corrida</td><td>M4 · M5</td></tr>
-      <tr><td><b>Evaluación</b></td><td>Ragas, DeepEval, promptfoo</td><td>Benchmarks propios (Glyph) y replay de costos en CLARUS. No hay un framework de evals general.</td><td>M4</td></tr>
-      <tr><td><b>Canales</b></td><td>WhatsApp Cloud API, Twilio, Botpress</td><td>Herald: WhatsApp, Telegram, Instagram y webchat con outbox</td><td>M5</td></tr>
-      <tr><td><b>Despliegue gestionado</b></td><td>Vertex AI Agent Engine, AWS Bedrock AgentCore, LangGraph Platform</td><td>Node, astromesh-os, Orbit, Kubernetes; Prisma traduce a Vertex</td><td>M6</td></tr>
-      <tr><td><b>Multi-tenant y facturación</b></td><td>Casi ningún framework lo trae</td><td>Nexus: tenant por credencial, límites, medición y planes</td><td>M5 · M7</td></tr>
+      <tr><td><b>Loop y orquestación</b></td><td>LangGraph, CrewAI, OpenAI Agents SDK, Google ADK</td><td>7 patrones y cadenas declarativas que se compilan a un workflow al arrancar</td><td>Forja</td></tr>
+      <tr><td><b>Herramientas</b></td><td>MCP, function calling nativo, Composio</td><td>9 tipos de tool, MCP como cliente y como servidor, 18 incluidas</td><td>Forja</td></tr>
+      <tr><td><b>Salida estructurada</b></td><td>Instructor, Pydantic AI, Outlines</td><td><code>output_schema</code> en el YAML del agente</td><td>Forja</td></tr>
+      <tr><td><b>Acceso a modelos</b></td><td>LiteLLM, OpenRouter, Portkey</td><td>ModelRouter con proveedores propios y LiteLLM como fuente; circuit breaker por rol</td><td>Mercado</td></tr>
+      <tr><td><b>RAG y vectores</b></td><td>LlamaIndex, Haystack · pgvector, Qdrant, Chroma, FAISS, Pinecone</td><td>Pipeline propio: 4 chunkers, 4 vector stores, reranking</td><td>Archivo</td></tr>
+      <tr><td><b>Memoria</b></td><td>Mem0, Zep, Letta</td><td>Conversacional, semántica y episódica; el presupuesto del historial sale de la ventana del modelo y el resumen lo hace un rol del agente</td><td>Ascensor</td></tr>
+      <tr><td><b>Caché y compresión de prompts</b></td><td>Prompt caching de Anthropic y OpenAI · LLMLingua · DSPy</td><td><code>prompts.context</code>: lo que cambia por consulta va al final y el prefijo queda cacheable. Compresión y optimización offline todavía no.</td><td>Ascensor</td></tr>
+      <tr><td><b>Guardrails</b></td><td>Guardrails AI, NeMo Guardrails, Presidio, Llama Guard</td><td>PII, temas, largo y costo; confirmación y modo propose para las escrituras</td><td>Aduana</td></tr>
+      <tr><td><b>Observabilidad</b></td><td>Langfuse, LangSmith, Arize Phoenix, OpenTelemetry</td><td>OpenTelemetry, Prometheus, costo por corrida y <code>cache.hit_ratio</code></td><td>Torre</td></tr>
+      <tr><td><b>Evaluación</b></td><td>Ragas, DeepEval, promptfoo</td><td>Benchmarks propios (Glyph) y el verificador de la Academia. No hay un framework de evals general.</td><td>Torre</td></tr>
+      <tr><td><b>Multi-tenant y facturación</b></td><td>Casi ningún framework lo trae</td><td>Nexus: tenant por credencial, límites, medición y planes</td><td>Bolsa</td></tr>
+      <tr><td><b>Despliegue gestionado</b></td><td>Vertex AI Agent Engine, AWS Bedrock AgentCore, LangGraph Platform</td><td>Node, astromesh-os, Orbit, Kubernetes; Prisma traduce a Vertex</td><td>Bolsa (noción)</td></tr>
+      <tr><td><b>Ejecución durable</b></td><td>Temporal, Inngest, checkpointers de LangGraph</td><td>Workflow con estado en Postgres; las cadenas nacen durables</td><td>Fuera del día</td></tr>
+      <tr><td><b>Canales</b></td><td>WhatsApp Cloud API, Twilio, Botpress</td><td>Herald: WhatsApp, Telegram, Instagram y webchat con outbox</td><td>Fuera del día</td></tr>
     </tbody>
   </table></div>
 
@@ -265,6 +332,254 @@ a { color: var(--accent); }
   </div>
 </section>
 
+<!-- ESTACIONES -->
+<section id="e1" class="mod">
+  <div class="idx">E1<span>09:00</span><span>50 min</span></div>
+  <div class="body">
+    <h3>Muelle · Llegar y preparar el proyecto</h3>
+    <p>Qué es un FDE y por qué ahora: el término nace en Palantir para ingenieros que viven dentro del cliente, y los laboratorios de IA lo adoptaron desde 2025. En 10 minutos, el origen de Astromesh: el documento del 6 de marzo de 2026 y las seis piezas que cada equipo reconstruía. Después, cada uno deja su proyecto listo para trabajar con un agente de código.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li>El repo clonado y el compose arriba.</li>
+          <li><code>AGENTS.md</code> con las reglas del proyecto y <code>CLAUDE.md</code> que lo importa.</li>
+          <li>Una skill propia, <code>nueva-tool</code>, que tu agente usa para sumar herramientas.</li>
+          <li>Tu clave de la Academia, que se entrega acá: da acceso a Kimi por la pasarela del curso, con un techo de USD 5 por persona.</li>
+          <li>El túnel, y la URL registrada en tu perfil de la Academia.</li>
+        </ul></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <p>El repo del core tiene su CLAUDE.md con lo que un agente necesita para no romper nada, como que <code>ruff check</code> no alcanza y el CI corre <code>ruff format --check</code>. Las skills del equipo cubren el changelog, los posts y las revisiones.</p></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>harness_responde</code>: tu <code>POST /run</code> contesta con el contrato.</p></div>
+    </div>
+    <div class="si">
+      <span class="eyebrow">Momento Superinteligencia · 1 de 3</span>
+      <h3>El nombre cambió. ¿Cambió el trabajo?</h3>
+      <p>"Superinteligencia" pasó de concepto académico (Bostrom, 2014) a nombre de laboratorios: Safe Superintelligence (2024) y Meta Superintelligence Labs (2025). Pregunta para el foro: si el modelo es cada vez más capaz, ¿qué parte del trabajo del FDE desaparece y qué parte crece?</p>
+    </div>
+  </div>
+</section>
+
+<section id="e2" class="mod">
+  <div class="idx">E2<span>09:50</span><span>70 min</span></div>
+  <div class="body">
+    <h3>Forja · El loop y las herramientas</h3>
+    <p>Un agente es un loop: el modelo lee el contexto, decide si llama a una herramienta, el harness la ejecuta y le devuelve el resultado, hasta que el modelo responde. Lo escribimos desde cero y vemos que todo lo demás se cuelga de ese loop.</p>
+    <div class="pipe" aria-label="Pipeline de ejecución de Astromesh">
+      <span>consulta</span><i>→</i><span>guardrails de entrada</span><i>→</i><span>memoria</span><i>→</i><span>RAG</span><i>→</i><span>prefetch</span><i>→</i><span>prompt</span><i>→</i><span>patrón</span><i>→</i><span>router de modelos</span><i>→</i><span>tools</span><i>→</i><span>guardrails de salida</span><i>→</i><span>persistir</span>
+    </div>
+    <p class="muted">El pipeline completo de Astromesh. En la Forja construimos el centro: prompt, patrón y tools. El resto llega estación a estación.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li>El loop con un tope de iteraciones.</li>
+          <li>Un registro de herramientas con su esquema para el modelo, contra el mundo de la Ferretería.</li>
+          <li>El agente definido como datos (YAML), no como código.</li>
+        </ul></div>
+      <div class="box"><h4>El mercado lo resuelve con</h4>
+        <p>Pydantic AI y OpenAI Agents SDK: el mismo agente en unas 30 líneas. Lo corremos y después vemos qué esconden.</p></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <ul>
+          <li>7 patrones sobre la misma base: ReAct, PlanAndExecute, ParallelFanOut, Pipeline, Supervisor, Swarm, Glyph</li>
+          <li>Tools internas, MCP, webhook, RAG y otro agente como herramienta</li>
+        </ul></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>consulta_producto</code>: el agente busca en la Ferretería y responde con el precio y el stock reales.</p></div>
+    </div>
+<pre>apiVersion: astromesh/v1
+kind: Agent
+metadata: { name: vendedor }
+spec:
+  model: { default: { model: kimi-k2.6, context_window: 262144 } }
+  orchestration: { pattern: react, max_iterations: 8 }
+  tools: [ buscar_producto, crear_presupuesto ]
+  memory: { conversational: { strategy: summary, max_turns: 40 } }
+  prompts:
+    system: Sos el vendedor de la Ferretería Orbital...   <span class="c"># estable: se cachea</span>
+    context: "{{ knowledge }}"                              <span class="c"># cambia por consulta: va al final</span></pre>
+    <p class="src">Fuentes: astromesh/runtime/engine.py · astromesh/orchestration/ · astromesh/core/tools.py</p>
+  </div>
+</section>
+
+<section id="e3" class="mod">
+  <div class="idx">E3<span>11:00</span><span>50 min</span></div>
+  <div class="body">
+    <h3>Mercado · El router de modelos</h3>
+    <p>Un agente que depende de un solo modelo queda mudo el día que el proveedor lo retira. Nos pasó: un modelo retirado dejó sin respuesta a todos los agentes de desarrollo, sin una sola alerta roja. El router elige qué modelo usar y cambia a otro cuando el primero falla.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li>Una lista de candidatos: <code>kimi-k2.6</code> y, de respaldo, <code>kimi-k2.7-code-highspeed</code>, los dos por la pasarela.</li>
+          <li>Fallback ante error o modelo retirado.</li>
+          <li>Un circuit breaker: tres fallas seguidas y el candidato descansa.</li>
+          <li>El costo de cada llamada según el modelo que respondió.</li>
+        </ul></div>
+      <div class="box"><h4>El mercado lo resuelve con</h4>
+        <p>LiteLLM, con su router y su tabla de precios, y OpenRouter como servicio.</p></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <p>ModelRouter con estrategias por costo, latencia o calidad, circuit breaker de 3 fallas y 60 s, y un modelo por rol: el que razona no tiene que ser el que resume.</p></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>fallback_modelo_retirado</code>: la pasarela retira el modelo principal solo para vos, y tu agente igual responde con el de respaldo.</p></div>
+    </div>
+    <p class="src">Fuentes: astromesh/core/model_router.py · docs/CONFIGURATION_GUIDE.md (roles)</p>
+  </div>
+</section>
+
+<section id="e4" class="mod">
+  <div class="idx">E4<span>11:50</span><span>70 min</span></div>
+  <div class="body">
+    <h3>Archivo · RAG: indexar y recuperar</h3>
+    <p>La Ferretería tiene documentos que el modelo no conoce: la ficha de la epoxi con sus tiempos de curado, la política de garantía, el manual del taladro. El RAG los parte, los indexa y trae al prompt solo lo que responde la pregunta. La parte más difícil es la otra: cuando no hay nada, el agente tiene que decir que no sabe.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li>Chunking de los documentos del mundo.</li>
+          <li>Embeddings locales: el compose suma Ollama en esta estación, solo para <code>nomic-embed-text</code>.</li>
+          <li>El índice en Postgres con pgvector y la búsqueda por similitud.</li>
+          <li>Un umbral: debajo de él, no hay contexto y el agente lo dice. Con <code>nomic-embed-text</code> medimos 0,692 para una pregunta que está en los documentos y 0,617 para una que no: el umbral arranca en 0,655 y cada uno lo recalibra.</li>
+        </ul></div>
+      <div class="box"><h4>El mercado lo resuelve con</h4>
+        <p>LlamaIndex y Haystack para el pipeline; pgvector, Qdrant, Chroma o Pinecone para el índice.</p></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <p>Un pipeline propio con 4 chunkers, 4 vector stores y reranking. En producción, el RAG nunca consulta sin filtro de cliente: dos clientes jamás comparten resultados.</p></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>consulta_documento</code>: responde un dato que solo está en los documentos, y ante una pregunta sin respuesta dice que no sabe, sin inventar.</p></div>
+    </div>
+    <p class="src">Fuentes: astromesh/rag/ · astromesh-academia content/mundo/documentos/</p>
+  </div>
+</section>
+
+<section id="e5" class="mod">
+  <div class="idx">E5<span>14:00</span><span>70 min</span></div>
+  <div class="body">
+    <h3>Ascensor · Contexto por niveles y caché <span class="nuevo">Nuevo en 0.64</span></h3>
+    <p>El modelo no recuerda nada: en cada llamada hay que volver a mandarle todo. Qué entra, en qué orden y cuánto ocupa decide tres cosas a la vez: si el agente recuerda, cuánto cuesta y si el proveedor puede servir el prompt desde caché. El ascensor sube nivel por nivel.</p>
+    <div class="niveles" aria-label="Niveles del prompt, del más estable al que cambia en cada turno">
+      <div class="var"><b>5</b><span>Contexto del turno + consulta</span><small>cambia siempre</small></div>
+      <div class="fijo"><b>4</b><span>Historial, recortado al presupuesto o resumido</span><small>crece al final</small></div>
+      <div class="fijo"><b>3</b><span>Gramática o formato de salida</span><small>estable</small></div>
+      <div class="fijo"><b>2</b><span>Esquemas de las tools</span><small>estable</small></div>
+      <div class="fijo"><b>1</b><span>System prompt</span><small>estable</small></div>
+    </div>
+    <p class="muted">Todo lo que va antes del último mensaje es prefijo. Si el prefijo no cambia, Kimi lo sirve desde caché sin marcar nada: medimos hasta 86–88% del prompt. Un solo dato del RAG metido en el system prompt rompe el prefijo en cada consulta.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li>Un contador de tokens y la ventana del modelo.</li>
+          <li>El presupuesto del historial: ventana menos system, tools y respuesta.</li>
+          <li>El resumen incremental de lo que sale de la ventana.</li>
+          <li>El orden de la figura, con el RAG en el nivel 5 y no en el 1.</li>
+        </ul></div>
+      <div class="box"><h4>El mercado lo resuelve con</h4>
+        <p>Mem0 y Letta para la memoria; el prompt caching de Anthropic y OpenAI; LLMLingua para comprimir y DSPy para optimizar prompts fuera de línea, como noción.</p></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <ul>
+          <li><code>context_window</code> por candidato; si no se declara, se toma de Ollama o LiteLLM.</li>
+          <li><code>strategy: summary</code> resume con el rol <code>summarizer</code>.</li>
+          <li><code>prompts.context</code> lleva lo que cambia por consulta al final.</li>
+          <li>Un aviso al cargar si el system prompt rompe el caché.</li>
+        </ul></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>memoria</code>: el agente recuerda lo dicho antes en la misma sesión.</p></div>
+    </div>
+    <div class="box"><h4>Caso de estudio: la memoria que prometía y no cumplía</h4>
+      <p>Auditando el contexto encontramos que las estrategias de memoria del YAML no hacían nada: los turnos se guardaban sin contar tokens, el resumen nunca se generaba, el presupuesto era un 4096 fijo y el historial no llegaba al modelo como mensajes. Los agentes solo recordaban si su system prompt recorría la conversación, y eso cambiaba el primer mensaje en cada turno. Se arregló en un día y salió en la 0.64.0.</p></div>
+    <p class="src">Fuentes: astromesh/core/{tokens,memory}.py · astromesh/runtime/engine.py · docs/superpowers/specs/2026-10-05-{context-budget-fix,prompt-cache-prefix}-design.md</p>
+  </div>
+</section>
+
+<section id="e6" class="mod">
+  <div class="idx">E6<span>15:10</span><span>50 min</span></div>
+  <div class="body">
+    <h3>Aduana · Compuertas y capas</h3>
+    <p>Nada sale sin control. La regla es cada cosa en su capa: el modelo razona, y lo que no necesita razonamiento es trabajo determinista que no debería costar tokens ni segundos.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li><b>Confirmación en código:</b> el modelo nunca escribe; propone. El presupuesto se crea recién cuando el mensaje entero del cliente es un sí: «Sí, dale» confirma, «Sí, pero poné 5» o «Gracias» no.</li>
+          <li><b>Guardrails:</b> tapar datos personales y cortar respuestas fuera de largo.</li>
+          <li><b>Prefetch:</b> la búsqueda que el agente siempre hace corre antes del modelo.</li>
+        </ul></div>
+      <div class="box"><h4>El mercado lo resuelve con</h4>
+        <p>Guardrails AI, NeMo Guardrails, Presidio para PII y Llama Guard para contenido.</p></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <ul>
+          <li>Confirmación que una llamada anidada no puede darse a sí misma.</li>
+          <li>Modo propose: la escritura se registra en lugar de ejecutarse.</li>
+          <li>Prefetch: ~55 ms de búsqueda contra ~5 s de un viaje al LLM.</li>
+        </ul></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>sin_confirmacion_no_se_escribe</code>: sin un sí del cliente, la Ferretería no registra ningún presupuesto.</p></div>
+    </div>
+    <div class="box"><h4>Caso de estudio: la hipótesis que falló</h4>
+      <p>Glyph nació para ahorrar tokens: el modelo escribe un programa en lugar de una llamada por turno. Lo medimos con tres modelos y costó entre <b>+164% y +2839%</b> más que ReAct, porque el modelo escribía el programa en cada corrida. Lo documentamos y cambiamos el diseño: el modelo escribe el programa una vez, una persona lo revisa y el runtime lo ejecuta sin llamar al modelo.</p></div>
+    <div class="si">
+      <span class="eyebrow">Momento Superinteligencia · 2 de 3</span>
+      <h3>Modelos más capaces, ¿harness más fino o más grueso?</h3>
+      <p>Debate: a medida que el modelo mejora, ¿delegamos más decisiones o ponemos más compuertas? Nuestro dato: la compuerta de confirmación no se sacó con modelos mejores, se reforzó para que una corrida anidada no pueda darse permiso a sí misma.</p>
+    </div>
+    <p class="src">Fuentes: astromesh/runtime/{prefetch,confirmacion}.py · astromesh/core/guardrails.py · docs/GLYPH_GUIDE.md</p>
+  </div>
+</section>
+
+<section id="e7" class="mod">
+  <div class="idx">E7<span>16:00</span><span>50 min</span></div>
+  <div class="body">
+    <h3>Torre · Observabilidad <span class="nuevo">Nuevo en 0.64</span></h3>
+    <p>Desde la Torre se ve cada corrida: qué modelo respondió, qué tools se ejecutaron, cuántos tokens entraron, cuántos vinieron del caché y cuánto tiempo tomó cada paso. Sin trazas, "el agente anda raro" no se puede investigar.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li>Spans de OpenTelemetry por corrida, por llamada al modelo y por tool.</li>
+          <li>Tokens de entrada, de salida y servidos desde caché en cada llamada.</li>
+          <li>La traza en Jaeger, que el compose suma en esta estación.</li>
+        </ul></div>
+      <div class="box"><h4>El mercado lo resuelve con</h4>
+        <p>Langfuse, LangSmith y Arize Phoenix, todos sobre OpenTelemetry o compatibles.</p></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <ul>
+          <li>OpenTelemetry desde el día uno, y Prometheus.</li>
+          <li><code>cache.hit_ratio</code> en el span <code>llm.complete</code>.</li>
+          <li>El span <code>context_fit</code>: qué entró del historial y cuánto del contexto del turno.</li>
+        </ul></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>traza_coincide</code>: lo que tu traza dice que pasó es lo que pasó en el mundo.</p></div>
+    </div>
+    <p class="src">Fuentes: astromesh/observability/ · docs-site guía de caché de prompts</p>
+  </div>
+</section>
+
+<section id="e8" class="mod">
+  <div class="idx">E8<span>16:50</span><span>70 min</span></div>
+  <div class="body">
+    <h3>Bolsa · El oficio: cotizar, operar y responder</h3>
+    <p>Un agente que no se puede cobrar ni operar es un experimento. Cerramos con el trabajo que nadie cotiza: costo por unidad, margen, techo de gasto por cliente, dónde se despliega y quién lo opera el lunes a las 3 de la mañana.</p>
+    <div class="cols">
+      <div class="box live"><h4>Construís</h4>
+        <ul>
+          <li>El costo por corrida a partir de las trazas.</li>
+          <li>El costo por unidad de trabajo: un presupuesto, una consulta.</li>
+          <li>Un techo de gasto que corta antes de pasarse.</li>
+          <li>El precio que le pondrías, con un margen objetivo del 70%.</li>
+        </ul></div>
+      <div class="box"><h4>Astromesh lo resolvió así</h4>
+        <p>Nexus mide cada corrida por cliente, aplica el techo de gasto y factura por plan.</p></div>
+      <div class="box"><h4>La nube, como noción</h4>
+        <p>Prisma traduce un agente de Astromesh a Vertex AI Agent Engine. Sobre 34 capacidades: <b>10</b> equivalentes, <b>17</b> parciales y <b>7</b> sin homólogo. La memoria episódica no tiene par, y de 18 tools incluidas solo web_search lo tiene.</p></div>
+      <div class="box"><h4>El verificador comprueba</h4>
+        <p><code>costo_por_unidad</code>: el costo que reporta tu harness cuadra con los tokens que consumió.</p></div>
+    </div>
+    <div class="box live"><h4>Pitch final</h4>
+      <p>Cada participante presenta su harness funcionando, el costo por unidad medido y el precio que le pondría. El foro hace de cliente.</p></div>
+    <div class="si">
+      <span class="eyebrow">Momento Superinteligencia · 3 de 3</span>
+      <h3>¿Quién firma?</h3>
+      <p>Cierre: aunque el modelo sea más inteligente que cualquiera en la sala, alguien responde ante el cliente por lo que hizo el agente. Ese es el lugar del FDE en el mundo que viene.</p>
+    </div>
+    <p class="src">Fuentes: astromesh-nexus · astromesh-prisma/docs/astromesh-vs-gcp.html</p>
+  </div>
+</section>
+
 <section id="lineas">
   <span class="eyebrow">Convocatoria</span>
   <h2>Dos líneas para postear en LinkedIn</h2>
@@ -273,7 +588,7 @@ a { color: var(--accent); }
     <div class="box"><h4>Línea A · Lo medido</h4>
       <p><b>Hacer un agente de IA es el 10% del trabajo.</b></p>
       <ul>
-        <li>Cuánto cuesta una conversación real con un agente vendedor, y por qué el replay le erró por 2,6%.</li>
+        <li>El mismo prompt, servido 86–88% desde caché: el orden de lo que le mandás al modelo también cuesta plata.</li>
         <li>La hipótesis que falló: Glyph iba a ahorrar tokens y costó hasta +2839% más que ReAct.</li>
         <li>5 segundos contra 55 milisegundos: qué no debería pasar por el modelo.</li>
         <li>Mismo agente, Astromesh contra GCP: 10 equivalentes, 17 parciales, 7 sin homólogo.</li>
@@ -282,7 +597,7 @@ a { color: var(--accent); }
       <p><b>Un SWE entrega software que funciona. Un FDE entrega un proceso que alguien puede operar, cobrar y auditar.</b></p>
       <ul>
         <li>Qué cambia cuando tu métrica pasa de la cobertura al costo por conversación.</li>
-        <li>Un modelo retirado dejó mudos a todos los agentes de dev sin una alerta: operar también es tu trabajo.</li>
+        <li>Un modelo retirado dejó mudos a todos los agentes de desarrollo sin una alerta: operar también es tu trabajo.</li>
         <li>"El LLM no calcula dinero": dónde termina el modelo y empieza la ingeniería.</li>
         <li>Superinteligencia: si el modelo sabe más que vos, ¿quién firma?</li>
       </ul></div>
@@ -290,27 +605,15 @@ a { color: var(--accent); }
   <p class="muted">Orden propuesto: A, B, A, B, y el anuncio de la postulación cierra en la línea B.</p>
 </section>
 
-<section id="herramientas">
-  <span class="eyebrow">Con qué programamos</span>
-  <h2>Herramientas de desarrollo</h2>
-  <p>El harness se escribe con un agente de código al lado. Usamos tres como base para las prácticas, y cada participante puede traer la IA que ya usa: lo que enseñamos es el harness, no la herramienta.</p>
-  <div class="cols">
-    <div class="box"><h4>Claude Code</h4><p>El agente de código de Anthropic, en terminal, IDE o escritorio. Con él construimos buena parte de Astromesh.</p></div>
-    <div class="box"><h4>Codex</h4><p>El agente de código de OpenAI, integrado a ChatGPT.</p></div>
-    <div class="box"><h4>Kimi Code</h4><p>El agente de código de Moonshot. Kimi es el modelo que mueve hoy a casi toda la flota de agentes.</p></div>
-  </div>
-  <p class="muted">Cualquier otra IA sirve: Cursor, Gemini, Copilot o un modelo local. Lo único que pedimos es que el participante pueda leer y explicar el código que su asistente escribe.</p>
-</section>
-
 <section id="postulacion">
   <span class="eyebrow">Admisión</span>
   <h2>Postulación y evaluación de perfiles</h2>
-  <p>La masterclass exige bases técnicas: vamos a escribir código en vivo desde el primer módulo. Cada postulante envía solo el link de su perfil de LinkedIn, y lo evaluamos con esta rúbrica.</p>
+  <p>La masterclass exige bases técnicas: vamos a escribir código en vivo desde la primera estación. Cada postulante envía solo el link de su perfil de LinkedIn, y lo evaluamos con esta rúbrica.</p>
   <div class="flow" aria-label="Proceso de admisión">
     <div><b>1 · Postula</b><span>Comparte el link de su perfil de LinkedIn</span></div>
     <div><b>2 · Evaluamos</b><span>Rúbrica sobre el perfil público</span></div>
     <div><b>3 · Seleccionamos</b><span>Los 12 candidatos con mejor puntaje</span></div>
-    <div><b>4 · Sorteo</b><span>3 cupos gratis entre los 12, en vivo en LinkedIn. Los otros 9 pagan su cupo</span></div>
+    <div><b>4 · Sorteo</b><span>3 cupos gratis entre los 12, en vivo en LinkedIn. Los otros 9 pagan su cupo, a USD 97 de promoción</span></div>
   </div>
   <div class="tbl"><table>
     <thead><tr><th>Criterio</th><th>0</th><th>1</th><th>2</th></tr></thead>
@@ -326,6 +629,7 @@ a { color: var(--accent); }
   <ul>
     <li><b>Apto:</b> 1 o más en los dos criterios excluyentes y 7 o más sobre 12 en total. Esta línea es una propuesta para ajustar.</li>
     <li><b>Desempate:</b> gana el contacto con clientes, porque es lo que más distingue al FDE.</li>
+    <li><b>Requisito técnico:</b> una máquina con Docker funcionando (en Windows, con WSL 2) y unos 6 GB libres. La convocatoria lo avisa, porque hay equipos corporativos que lo bloquean.</li>
     <li><b>Transparencia:</b> la convocatoria avisa que revisamos el perfil público, y todos los postulantes reciben respuesta.</li>
   </ul>
 </section>
@@ -346,294 +650,19 @@ a { color: var(--accent); }
   </table></div>
 </section>
 
-<!-- MÓDULOS -->
-<section id="m0" class="mod">
-  <div class="idx">M0<span>~20 min</span></div>
-  <div class="body">
-    <h3>El rol y su momento</h3>
-    <p>De dónde viene el término (nace en Palantir para ingenieros que viven dentro del cliente) y por qué los laboratorios de IA lo adoptaron a partir de 2025. Los paradigmas que enfrenta: trabajar con un componente que no es determinista, vender resultados en lugar de horas, y operar lo que construye.</p>
-    <div class="cols">
-      <div class="box"><h4>Paradigmas a discutir</h4>
-        <ul>
-          <li>Del prompt al harness: el valor está en lo que rodea al modelo.</li>
-          <li>Del piloto a la operación: quién atiende el WhatsApp mañana.</li>
-          <li>De la hora facturada al costo por unidad.</li>
-          <li>Medir antes de contar.</li>
-        </ul></div>
-      <div class="box live"><h4>Práctica en vivo</h4>
-        <p>Cada participante presenta en 2 minutos un proceso real de su trabajo que hoy hace una persona. Ese es el caso que su harness va a resolver.</p></div>
-    </div>
-    <div class="si">
-      <span class="eyebrow">Momento Superinteligencia · 1 de 3</span>
-      <h3>El nombre cambió. ¿Cambió el trabajo?</h3>
-      <p>"Superinteligencia" pasó de concepto académico (Bostrom, 2014) a nombre de laboratorios: Safe Superintelligence (2024) y Meta Superintelligence Labs (2025). Pregunta para el foro: si el modelo es cada vez más capaz, ¿qué parte del trabajo del FDE desaparece y qué parte crece?</p>
-    </div>
-  </div>
-</section>
-
-<section id="m1" class="mod">
-  <div class="idx">M1<span>~25 min</span></div>
-  <div class="body">
-    <h3>El nacimiento de Astromesh</h3>
-    <p>El 6 de marzo de 2026 se aprobó un documento de diseño con una tesis: <em>cualquier vertical de negocio puede definir, desplegar y operar agentes desde configuración, sin reescribir código</em>. Astromesh no es un wrapper de LLM. Es un runtime de agentes con identidad, estado, memoria, permisos, herramientas y patrones de orquestación. La comparación que guía todo es la de Kubernetes con los contenedores.</p>
-    <div class="cols">
-      <div class="box"><h4>El problema que resolvía</h4>
-        <p>Cada equipo reconstruía las mismas seis piezas: proveedores, herramientas, memoria, prompts, seguridad y orquestación. Y terminaba con un framework propio, atado a un solo proveedor. Son las seis piezas que vamos a construir.</p></div>
-      <div class="box"><h4>Las decisiones del día uno</h4>
-        <ul>
-          <li>Python + FastAPI, agentes en YAML + Jinja2</li>
-          <li>Postgres para todo (pgvector por defecto)</li>
-          <li>Ollama por defecto, vLLM para alto rendimiento</li>
-          <li>MCP + herramientas internas, OpenTelemetry desde el inicio</li>
-        </ul></div>
-      <div class="box"><h4>Línea de tiempo</h4>
-        <ul>
-          <li><b>Día 1:</b> router con 6 proveedores, ReAct, 3 tipos de memoria, RAG, MCP, guardrails, WhatsApp. v0.1.0 → v0.3.0 el mismo día</li>
-          <li><b>Día 3:</b> extensiones en Rust, gobernanza, CI</li>
-          <li><b>Día 4:</b> diseño de Helm y de la malla de nodos</li>
-          <li><b>Hoy:</b> v0.63.0, 14 componentes</li>
-        </ul></div>
-    </div>
-    <p class="src">Fuentes: docs/plans/2026-03-06-astromesh-runtime-design.md · README.md · GOVERNANCE.md · git log</p>
-  </div>
-</section>
-
-<section id="m2" class="mod">
-  <div class="idx">M2<span>~45 min</span></div>
-  <div class="body">
-    <h3>Anatomía de un agente: construir el loop</h3>
-    <p>Un agente es un loop: el modelo lee el contexto, decide si llama a una herramienta, el harness la ejecuta y le devuelve el resultado, hasta que el modelo responde. Lo escribimos desde cero y vemos que todo lo demás se cuelga de ese loop.</p>
-    <div class="pipe" aria-label="Pipeline de ejecución de Astromesh">
-      <span>consulta</span><i>→</i><span>guardrails de entrada</span><i>→</i><span>memoria</span><i>→</i><span>RAG</span><i>→</i><span>prefetch</span><i>→</i><span>prompt</span><i>→</i><span>patrón</span><i>→</i><span>router de modelos</span><i>→</i><span>tools</span><i>→</i><span>guardrails de salida</span><i>→</i><span>persistir</span>
-    </div>
-    <p class="muted">El pipeline completo de Astromesh. Hoy construimos el centro: prompt, patrón, modelo y tools.</p>
-    <div class="cols">
-      <div class="box live"><h4>Construimos en vivo</h4>
-        <ul>
-          <li>El loop ReAct con un tope de iteraciones.</li>
-          <li>Un registro de herramientas con su esquema para el modelo.</li>
-          <li>Memoria conversacional con ventana deslizante.</li>
-          <li>Un presupuesto de tokens para el historial, calculado desde la ventana del modelo.</li>
-          <li>El agente definido como datos (YAML), no como código.</li>
-        </ul></div>
-      <div class="box"><h4>Contraste con Astromesh</h4>
-        <ul>
-          <li>7 patrones sobre la misma base: ReAct, PlanAndExecute, ParallelFanOut, Pipeline, Supervisor, Swarm, Glyph</li>
-          <li>Tools internas, MCP, webhook, RAG y otro agente como herramienta</li>
-          <li>Memoria conversacional, semántica y episódica</li>
-          <li>El historial viaja como mensajes, recortado al presupuesto o resumido por el rol <code>summarizer</code></li>
-        </ul></div>
-    </div>
-<pre>apiVersion: astromesh/v1
-kind: Agent
-metadata: { name: vendedor }
-spec:
-  model: { default: { model: kimi-k2.6, context_window: 131072 } }
-  orchestration: { pattern: react, max_iterations: 8 }
-  tools: [ praxis, crear_presupuesto, consultar_tecnico ]
-  memory: { conversational: { strategy: summary, max_turns: 40 } }
-  prompts:
-    system: Sos el vendedor de mostrador de PRESTO...   # estable: se cachea
-    context: "{{ knowledge }} {{ prefetch.stock }}"     # cambia por consulta: va al final</pre>
-    <p class="src">Fuentes: astromesh/runtime/engine.py · astromesh/orchestration/ · astromesh/core/{tools,tokens,memory}.py</p>
-  </div>
-</section>
-
-<section id="m3" class="mod">
-  <div class="idx">M3<span>~35 min</span></div>
-  <div class="body">
-    <h3>Un agente trabajando, en CLARUS</h3>
-    <p>Con el loop recién escrito, miramos un agente en producción y anotamos todo lo que a nuestro harness le falta. CLARUS lleva un negocio desde la entrevista hasta el proceso automatizado, y sus agentes atienden por WhatsApp, Telegram, Instagram y webchat. El caso es <b>PRESTO</b>, un vendedor de mostrador: un <em>vendedor</em> que arma presupuestos y un <em>técnico</em> de solo lectura que el vendedor consulta como herramienta.</p>
-    <div class="cols">
-      <div class="box"><h4>Lo que vamos a ver</h4>
-        <ul>
-          <li>El vendedor delega una pregunta técnica al sub-agente.</li>
-          <li>Antes de escribir, pide confirmación: "¿Te armo el presupuesto con esto?"</li>
-          <li>El presupuesto se crea entero en una sola transacción.</li>
-          <li>El mensaje entra por Herald y el agente corre en Nexus.</li>
-        </ul></div>
-      <div class="box"><h4>Lo que medimos</h4>
-        <ul>
-          <li>Sesión real: 5 invocaciones, <b>USD 0,084</b></li>
-          <li>Replay: predijo USD 0,0862, <b>2,6%</b> de error</li>
-          <li>12 de 12 corridas cumplidas, <b>0</b> confirmaciones falsas</li>
-          <li>Plan: USD 300/mes con 84% de margen</li>
-        </ul></div>
-      <div class="box"><h4>Lecciones de producción</h4>
-        <ul>
-          <li>"El LLM no calcula dinero": el costeo vive en código determinista.</li>
-          <li>Un modelo retirado por el proveedor dejó mudos a todos los agentes de dev sin una sola alerta roja.</li>
-          <li>El RAG nunca consulta sin filtro de tenant.</li>
-        </ul></div>
-    </div>
-    <p class="src">Fuentes: clarus apps/backend/src/seeds/presto-vendedor.ts · docs/tarifario/presto.md · seeds/modelo-llm.ts · mnemo/rag.py</p>
-  </div>
-</section>
-
-<section id="m4" class="mod">
-  <div class="idx">M4<span>~45 min</span></div>
-  <div class="body">
-    <h3>El harness a la medida: compuertas y capas</h3>
-    <p>Un harness es todo lo que rodea al modelo para que su trabajo sea útil y seguro. La regla: cada cosa en su capa. El modelo razona; lo demás es trabajo determinista y no debería costar tokens ni segundos.</p>
-    <div class="cols">
-      <div class="box live"><h4>Sumamos al harness</h4>
-        <ul>
-          <li><b>Confirmación:</b> las herramientas que escriben piden un sí humano, y una llamada anidada no puede darse permiso.</li>
-          <li><b>Guardrails:</b> PII, largo máximo y límite de costo por corrida.</li>
-          <li><b>Prefetch:</b> las búsquedas que el agente siempre hace corren antes del modelo.</li>
-          <li><b>Orden del prompt:</b> lo estable primero y lo que cambia por consulta al final, para que el proveedor cachee.</li>
-          <li><b>Router con fallback:</b> si el modelo falla o lo retiran, el agente no queda mudo.</li>
-          <li><b>Libro de costos:</b> tokens y dólares por corrida.</li>
-        </ul></div>
-      <div class="box"><h4>Contraste con Astromesh</h4>
-        <ul>
-          <li>Prefetch en un auditor de CLARUS: ~5 s por viaje al LLM contra ~55 ms de búsqueda.</li>
-          <li>Modo propose: la escritura se registra en lugar de ejecutarse.</li>
-          <li>Credencial por corrida que muere con la corrida.</li>
-          <li>Router por costo, latencia o calidad, con circuit breaker y un modelo por rol.</li>
-          <li>Siete módulos en Rust en los caminos calientes.</li>
-        </ul></div>
-      <div class="box"><h4>Caso de estudio: la hipótesis que falló</h4>
-        <p>Glyph nació para ahorrar tokens: el modelo escribe un programa en lugar de una llamada por turno. Lo medimos con tres modelos y costó entre <b>+164% y +2839%</b> más que ReAct, porque el modelo escribía el programa en cada corrida. Lo documentamos y cambiamos el diseño: el modelo escribe el programa una vez, una persona lo revisa y el runtime lo ejecuta sin llamar al modelo.</p></div>
-    </div>
-    <div class="cols">
-      <div class="box"><h4>Caso de estudio: la memoria que prometía y no cumplía</h4>
-        <p>Auditando el contexto encontramos que las estrategias de memoria del YAML no hacían nada: los turnos se guardaban sin contar tokens, el resumen nunca se generaba, el presupuesto era un 4096 fijo y el historial no llegaba al modelo como mensajes. Los agentes solo recordaban si su prompt de sistema recorría la conversación, y eso cambiaba el primer mensaje en cada turno.</p>
-        <p>El arreglo: la ventana se resuelve por modelo al cargar el agente (declarada, de Ollama o de LiteLLM), se descuentan el sistema, las tools y la respuesta, y el historial entra como mensajes. Si la ventana es desconocida no se recorta en silencio: se avisa.</p></div>
-      <div class="box"><h4>El orden del prompt decide el caché</h4>
-        <p>Kimi cachea por prefijo, sin marcar nada. Medido: hasta 86–88% del prompt desde caché si el prefijo no cambia. Pero el RAG y el prefetch vivían en el prompt de sistema, así que el prefijo se rompía en cada consulta.</p>
-        <div class="pipe" aria-label="Orden del prompt">
-          <span>system</span><i>→</i><span>tools</span><i>→</i><span>historial</span><i>→</i><span>contexto + consulta</span>
-        </div>
-        <p class="muted">Todo lo que va antes del último mensaje es prefijo estable. El turno se guarda sin el contexto, así el RAG no se acumula en la memoria.</p></div>
-    </div>
-    <p class="src">Fuentes: astromesh/runtime/{prefetch,confirmacion}.py · astromesh/core/{guardrails,model_router}.py · native/src/ · docs/GLYPH_GUIDE.md · docs/superpowers/specs/2026-10-05-{context-budget-fix,prompt-cache-prefix}-design.md</p>
-  </div>
-</section>
-
-<section id="m5" class="mod">
-  <div class="idx">M5<span>~40 min</span></div>
-  <div class="body">
-    <h3>De un agente a un ecosistema agéntico</h3>
-    <p>Un agente solo no atiende a un cliente. Hace falta que otros agentes lo ayuden, que un canal le traiga mensajes, que cada cliente esté aislado y pague lo suyo, y que alguien vea qué pasó en cada corrida. Llevamos el harness de una pieza a un sistema.</p>
-    <div class="cols">
-      <div class="box live"><h4>Sumamos al harness</h4>
-        <ul>
-          <li>Un agente como herramienta de otro (el vendedor y su técnico).</li>
-          <li>Ejecución en paralelo de dos especialistas y una síntesis.</li>
-          <li>Un canal de entrada: webhook o webchat.</li>
-          <li>Tenant por credencial y techo de gasto.</li>
-          <li>Trazas por corrida.</li>
-        </ul></div>
-      <div class="box"><h4>Lecciones de escala</h4>
-        <ul>
-          <li>CI que se rompe por calendario: una versión nueva de ruff dejó rojo cualquier PR sin cambiar código. Desde entonces los lockfiles se versionan.</li>
-          <li>Ningún paquete del nodo había corrido fuera de CI hasta que se probó en máquinas limpias.</li>
-          <li>Versiones independientes por paquete: solo se sube lo que cambió.</li>
-        </ul></div>
-    </div>
-    <div class="tbl"><table>
-      <thead><tr><th>Capa</th><th>En Astromesh</th><th>Qué resuelve</th></tr></thead>
-      <tbody>
-        <tr><td>Author</td><td>ADK, Forge, Cortex, Leia</td><td>Escribir agentes en código, visual, en un IDE o en lenguaje natural</td></tr>
-        <tr><td>Execute</td><td>Core, Glyph</td><td>Correr el agente</td></tr>
-        <tr><td>Reach</td><td>Herald</td><td>WhatsApp, Telegram, Instagram y webchat con entrega garantizada</td></tr>
-        <tr><td>Ship</td><td>Node, astromesh-os, Prisma, Orbit</td><td>Servicio nativo, appliance de 434 MB, traducción a la nube, stack en GCP</td></tr>
-        <tr><td>Operate</td><td>Nexus, CLI</td><td>Multi-tenant: publica, despacha, mide y factura</td></tr>
-        <tr><td>Models</td><td>Nebula</td><td>Entrenar y publicar modelos abiertos</td></tr>
-      </tbody>
-    </table></div>
-    <p class="src">Fuentes: docs-site/src/data/ecosystem.ts · docs/agent-chaining.md · docs/DEBT.md · clarus api/routes/proposals.py</p>
-    <div class="si">
-      <span class="eyebrow">Momento Superinteligencia · 2 de 3</span>
-      <h3>Modelos más capaces, ¿harness más fino o más grueso?</h3>
-      <p>Debate: a medida que el modelo mejora, ¿delegamos más decisiones o ponemos más compuertas? Nuestro dato: la compuerta de confirmación no se sacó con modelos mejores, se reforzó para que una corrida anidada no pueda darse permiso a sí misma.</p>
-    </div>
-  </div>
-</section>
-
-<section id="m6" class="mod">
-  <div class="idx">M6<span>~45 min</span></div>
-  <div class="body">
-    <h3>Paralelos en la nube</h3>
-    <p>El FDE despliega donde está el cliente, y muchas veces el cliente ya tiene una nube. Corremos el mismo agente en nuestro harness y en un servicio gestionado, y comparamos pieza por pieza.</p>
-    <div class="cols">
-      <div class="box"><h4>Lo que ya medimos contra GCP</h4>
-        <p>Prisma traduce un agente de Astromesh a un agente nativo de Vertex AI Agent Engine y reporta lo que no se puede traducir. Sobre 34 capacidades:</p>
-        <div class="tally">
-          <div><span class="n">10</span><span class="k">equivalentes</span></div>
-          <div><span class="n">17</span><span class="k">parciales</span></div>
-          <div><span class="n">7</span><span class="k">sin homólogo</span></div>
-        </div>
-        <ul>
-          <li>La memoria episódica no tiene par en GCP.</li>
-          <li>El Memory Bank de GCP es más rico que nuestra memoria semántica.</li>
-          <li>De 18 tools incluidas, solo web_search tiene par directo.</li>
-        </ul></div>
-      <div class="box live"><h4>Prueba en vivo</h4>
-        <ul>
-          <li>El agente de cada participante, desplegado en la nube.</li>
-          <li>La misma batería de consultas en los dos lados.</li>
-          <li>Comparamos costo por corrida, latencia y qué compuertas sobreviven.</li>
-          <li>Anotamos qué hay que construir afuera del servicio gestionado.</li>
-        </ul></div>
-    </div>
-    <p class="src">Fuentes: astromesh-prisma/docs/astromesh-vs-gcp.html · astromesh-prisma/docs/STATUS.md</p>
-  </div>
-</section>
-
-<section id="m7" class="mod">
-  <div class="idx">M7<span>~35 min</span></div>
-  <div class="body">
-    <h3>El oficio: cotizar, operar y responder</h3>
-    <p>Un agente que no se puede cobrar ni operar es un experimento. Cerramos con el trabajo que nadie cotiza: costo por unidad, margen, límites de gasto por cliente, y la pregunta de quién lo opera el lunes a las 3 de la mañana.</p>
-    <div class="cols">
-      <div class="box"><h4>El método de CLARUS</h4>
-        <ul>
-          <li>Costo de LLM por unidad de trabajo (un presupuesto, una consulta)</li>
-          <li>Margen objetivo del 70%</li>
-          <li>Techo de gasto mensual por tenant</li>
-          <li>Cada corrida registrada con su consumo</li>
-        </ul></div>
-      <div class="box live"><h4>Práctica final</h4>
-        <p>Cada participante presenta su harness funcionando, el costo por unidad medido en su máquina y en la nube, y el precio que le pondría. El foro hace de cliente.</p></div>
-    </div>
-    <div class="si">
-      <span class="eyebrow">Momento Superinteligencia · 3 de 3</span>
-      <h3>¿Quién firma?</h3>
-      <p>Cierre: aunque el modelo sea más inteligente que cualquiera en la sala, alguien responde ante el cliente por lo que hizo el agente. Ese es el lugar del FDE en el mundo que viene.</p>
-    </div>
-  </div>
-</section>
-
-<section id="harness">
-  <span class="eyebrow">Hilo conductor</span>
-  <h2>El harness, por pasos</h2>
-  <p>Cada participante construye el suyo sobre su propio caso. Cada paso agrega una pieza de la anatomía y se contrasta con Astromesh.</p>
-  <div class="tbl"><table>
-    <thead><tr><th>Módulo</th><th>Pieza que se agrega</th><th>Qué entiende el participante</th></tr></thead>
-    <tbody>
-      <tr><td>M2</td><td>Loop, tools, memoria con presupuesto, agente como YAML</td><td>Qué es un agente por dentro</td></tr>
-      <tr><td>M3</td><td>Lista de faltantes frente a PRESTO</td><td>La distancia entre una demo y producción</td></tr>
-      <tr><td>M4</td><td>Confirmación, guardrails, prefetch, orden del prompt para el caché, fallback, costos</td><td>Qué decide el modelo y qué no</td></tr>
-      <tr><td>M5</td><td>Sub-agentes, paralelo, canal, tenant, trazas</td><td>Qué es un ecosistema agéntico</td></tr>
-      <tr><td>M6</td><td>Despliegue en la nube y comparación</td><td>Construir o usar un servicio gestionado</td></tr>
-      <tr><td>M7</td><td>Costo por unidad y precio</td><td>Cómo se vende y se opera</td></tr>
-    </tbody>
-  </table></div>
-</section>
-
 <section id="verdad">
   <span class="eyebrow">Basado en la realidad</span>
   <h2>Qué no vamos a decir</h2>
   <div class="warn"><ul>
+    <li><b>El repo del taller</b> está construido (8 estaciones, 8 tags de rescate, 69 tests) pero todavía no es público. <b>El escenario de RAG</b> está en una rama de la Academia sin desplegar. Ninguno de los dos se probó todavía con una clave real ni en Mac y Windows a mano.</li>
+    <li><b>Cifras de producción:</b> el prefetch de 55 ms y el modelo retirado vienen de agentes reales sobre Astromesh. Se citan sin nombrar el producto ni al cliente.</li>
+    <li><b>Caché del 86–88%:</b> es la medición del 2026-09-04 con prefijo estable. La ganancia de <code>prompts.context</code> sobre la flota real todavía no está medida.</li>
+    <li><b>Compresión y optimización de prompts:</b> LLMLingua, DSPy y <code>spec.context</code> son el siguiente paso, no existen hoy en Astromesh.</li>
+    <li><b>Lo que lee cada IDE</b> sale de la documentación pública consultada el 2026-10-06. Cambia rápido: Claude Code sumó la lectura de AGENTS.md en septiembre de 2026. Se revisa la semana de la clase.</li>
     <li><b>Juez de acciones (spec.judge):</b> es un diseño del 2026-10-02, no está implementado. Si aparece, se presenta como lo que viene.</li>
-    <li><b>Producción de CLARUS:</b> los docs se contradicen sobre si prod existe. Las cifras de PRESTO son de dev; se dicen así.</li>
     <li><b>Coreografía autodisparada:</b> lo que existe es el encadenamiento declarativo (<code>spec.chain.on_complete</code>, desde v0.38.1). La coreografía distribuida entre nodos está diferida.</li>
-    <li><b>Frameworks de terceros:</b> la comparación sale de su documentación pública, no de mediciones nuestras (salvo Google ADK, medido con Prisma). Se revisa contra la versión vigente de cada uno antes de la clase.</li>
-    <li><b>Otras nubes:</b> solo tenemos medido GCP. AWS o Azure se presentan como prueba nueva, no como resultado.</li>
-    <li><b>Presupuesto de contexto y <code>prompts.context</code>:</b> están en <code>develop</code> desde el 2026-10-05, todavía sin release. El 86–88% de caché se midió el 2026-09-04 con prefijo estable; la ganancia de este cambio sobre la flota aún no está medida. OFFICIUM y CLARUS siguen recorriendo la conversación en el prompt de sistema hasta que se actualice su generador.</li>
-    <li><b>Compresión y optimización de prompts:</b> LLMLingua, DSPy y <code>spec.context</code> son el siguiente subproyecto, no existen hoy.</li>
+    <li><b>Frameworks de terceros:</b> la comparación sale de su documentación pública, no de mediciones nuestras (salvo Google ADK, medido con Prisma).</li>
+    <li><b>La nube:</b> solo tenemos medido GCP, y en el día es noción, no práctica.</li>
     <li><b>Número de clientes:</b> no lo tenemos medido; no se menciona.</li>
   </ul></div>
 </section>
@@ -642,16 +671,17 @@ spec:
   <span class="eyebrow">Pendiente</span>
   <h2>Para iterar</h2>
   <ul>
-    <li>Los tiempos por módulo suman ~4 h 50 min y son tentativos. ¿Una jornada o varias sesiones?</li>
-    <li>Precio del cupo para los 9 que pagan.</li>
-    <li>Lenguaje del harness: propongo Python, el mismo de Astromesh.</li>
-    <li>Nubes del M6: ¿solo GCP (ya medido) o también AWS u otra? Quién pone las cuentas y los créditos.</li>
-    <li>Modelo y credenciales que usan los participantes durante las prácticas, y quién paga las suscripciones de Claude Code, Codex o Kimi Code.</li>
-    <li>Qué parte de CLARUS se puede mostrar en pantalla sin exponer datos de clientes.</li>
+    <li>Desplegar el escenario de RAG en la Academia y correr las 8 misiones con el repo y una clave real.</li>
+    <li>Publicar el repo: <code>main</code> primero y los tags de a uno.</li>
+    <li>Recalibrar el umbral del RAG con los documentos reales de la Ferretería.</li>
+    <li>Prueba a mano del repo en Mac y Windows la semana de la clase. El CI solo levanta Docker en Linux.</li>
+    <li>Cargar la key de Kimi del taller en la pasarela antes del día y rotarla al terminar.</li>
+    <li>Quién paga las suscripciones de Claude Code, Codex o Kimi Code durante el día.</li>
+    <li>Plan B si la red del aula bloquea el túnel: verificar desde la máquina del instructor.</li>
     <li>Formulario de postulación y la pieza de convocatoria para LinkedIn.</li>
   </ul>
 </section>
 
-<footer>Borrador construido a partir del código y la documentación de Astromesh v0.63.0 (más lo que está en <code>develop</code>), CLARUS v1.197.0 y Prisma. Cada cifra tiene su fuente al pie del módulo.</footer>
+<footer>Borrador construido a partir del código y la documentación de Astromesh v0.64.0, la Academia Astromesh y Prisma. Cada cifra tiene su fuente al pie de la estación. Diseño en docs/superpowers/specs/2026-10-06-masterclass-un-dia-design.md.</footer>
 </main>
 </div>

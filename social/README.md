@@ -34,6 +34,8 @@ social/
 | 2026-10-01 | [Nexus, más allá del agente](2026/2026-10-01-nexus-mas-alla-del-agente/post.md) | LinkedIn | Nexus | draft |
 | 2026-10-01 | [Cada cosa en su capa](2026/2026-10-01-cada-cosa-en-su-capa/post.md) | LinkedIn | Astromesh | draft |
 | 2026-10-02 | [Un deck no contesta un WhatsApp](2026/2026-10-02-un-deck-no-contesta-whatsapp/post.md) | LinkedIn | Herald + Nexus | draft |
+| 2026-10-07 | [Otro framework no te va a hacer FDE](2026/2026-10-07-otro-framework-no-te-hace-fde/post.md) | LinkedIn | Academia (masterclass FDE) | draft |
+| 2026-10-08 | [Pasate a FDE](2026/2026-10-08-pasate-a-fde/post.md) | LinkedIn (pauta) | Academia (masterclass FDE) | draft |
 | 2026-10-14 | [El vibe coding no escala. La spec sí.](2026/2026-10-14-el-vibe-coding-no-escala/post.md) | LinkedIn | astromesh-sdd | draft |
 | 2026-10-14 | [Dejá de picar tu conocimiento en pedacitos](2026/2026-10-14-deja-de-picar-tu-conocimiento/post.md) | LinkedIn | astromesh-okf | draft |
 | 2026-10-19 | [Mi RAG borraba lo que le enseñaba](2026/2026-10-19-mi-rag-borraba-lo-que-le-ensenaba/post.md) | LinkedIn | astromesh-rag | draft |

@@ -10,6 +10,7 @@ export const PROVIDERS = [
   { value: "azure_openai", label: "Azure OpenAI" },
   { value: "litellm", label: "LiteLLM" },
   { value: "centinela", label: "Centinela" },
+  { value: "shockfront", label: "Shockfront" },
 ];
 
 /** `RoutingStrategy` in providers/base.py. */
@@ -35,6 +36,24 @@ export function withSource(c: ModelConfig, value: string): ModelConfig {
   const key = "source" in c ? "source" : "provider";
   const out = { ...c, [key]: value };
   if (!value) delete out[key];
+  return out;
+}
+
+const OLLAMA_ENDPOINTS = new Set([
+  "http://ollama:11434",
+  "http://localhost:11434",
+  "http://127.0.0.1:11434",
+]);
+
+/**
+ * Wizard and canvas source change. Shockfront names a catalog alias and defaults
+ * its endpoint, so the Ollama starter values must not travel with the new source.
+ */
+export function selectSource(c: ModelConfig, value: string): ModelConfig {
+  const out = withSource(c, value);
+  if (value !== "shockfront") return out;
+  if (!out.endpoint || OLLAMA_ENDPOINTS.has(out.endpoint)) delete out.endpoint;
+  if (!out.model || out.model === "llama3.1:8b") out.model = "";
   return out;
 }
 

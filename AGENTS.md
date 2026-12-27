@@ -284,7 +284,7 @@ The hooks mirror CI: `ruff check --fix` and `ruff format` on `astromesh/` and `t
 
 ### Commits and branching
 
-- Default branch: `develop`
+- GitHub default branch: `main`. Day-to-day integration branch: `develop`.
 - Conventional Commits: `feat:`, `fix:`, `chore:`, `test:`, `docs:`, `refactor:`
 - Branch naming: `feature/<name>`, `fix/<name>`
 
@@ -335,6 +335,10 @@ uv run pytest -v -m "not orbit_gcp"
 cd astromesh-glyph
 uv sync --locked --extra dev
 uv run pytest -v
+
+cd astromesh-adk
+uv sync --locked --extra test
+uv run pytest -v --cov=astromesh_adk --cov-fail-under=77
 ```
 
 ### Forge

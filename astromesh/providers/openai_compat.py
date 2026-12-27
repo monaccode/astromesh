@@ -14,6 +14,7 @@ import httpx
 from astromesh.errors import ModelProviderError
 
 from .base import CompletionChunk, CompletionResponse, read_cached_tokens
+from .run_session import SESSION_HEADER, current_run_session
 
 # Pricing per 1 000 tokens (input, output) in USD
 PRICING: dict[str, tuple[float, float]] = {
@@ -151,7 +152,9 @@ _ENV_REF = re.compile(r"\$\{(\w+)\}")
 
 # Headers the provider or the HTTP stack owns. `authorization` carries the API key;
 # the others would corrupt the request framing or routing.
-_RESERVED_HEADERS = frozenset({"authorization", "content-type", "content-length", "host"})
+_RESERVED_HEADERS = frozenset(
+    {"authorization", "content-type", "content-length", "host", "x-shockfront-session"}
+)
 
 
 def _resolve_headers(raw: Any) -> dict[str, str]:
@@ -283,6 +286,20 @@ class OpenAICompatProvider:
         self._extra_headers: dict[str, str] = _resolve_headers(config.get("headers"))
         self._client: httpx.AsyncClient | None = None
 
+    def _shockfront_session_headers(self) -> dict[str, str]:
+        """Per-request session header for a Shockfront call. Empty otherwise.
+
+        The managed source and a gateway configured with `X-Shockfront-Key` both
+        put that key on the client. The session is per run, so it cannot live on
+        the client built once at startup.
+        """
+        if not any(name.lower() == "x-shockfront-key" for name in self._extra_headers):
+            return {}
+        session = current_run_session()
+        if not session:
+            return {}
+        return {SESSION_HEADER: session}
+
     async def _get_client(self) -> httpx.AsyncClient:
         if not self.api_key:
             raise ModelProviderError(
@@ -330,7 +347,9 @@ class OpenAICompatProvider:
         payload.update({**self.parameters, **kwargs})
 
         start = time.perf_counter()
-        resp = await client.post("/chat/completions", json=payload)
+        resp = await client.post(
+            "/chat/completions", json=payload, headers=self._shockfront_session_headers()
+        )
         latency_ms = (time.perf_counter() - start) * 1000
         await self._raise_for_status(resp, model)
         data = resp.json()
@@ -371,7 +390,12 @@ class OpenAICompatProvider:
 
         # TODO: if a streaming consumer ever needs cache tokens, the streamed usage
         # must also carry cache_read_input_tokens (from the final [DONE] chunk) like complete() does.
-        async with client.stream("POST", "/chat/completions", json=payload) as resp:
+        async with client.stream(
+            "POST",
+            "/chat/completions",
+            json=payload,
+            headers=self._shockfront_session_headers(),
+        ) as resp:
             await self._raise_for_status(resp, model)
             async for line in resp.aiter_lines():
                 if not line or not line.startswith("data: "):
