@@ -78,7 +78,7 @@ wheels = [
 
 [[package]]
 name = "astromesh"
-version = "0.74.1"
+version = "0.77.0"
 source = { editable = "../" }
 dependencies = [
     { name = "astromesh-okf" },

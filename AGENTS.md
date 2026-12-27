@@ -335,6 +335,10 @@ uv run pytest -v -m "not orbit_gcp"
 cd astromesh-glyph
 uv sync --locked --extra dev
 uv run pytest -v
+
+cd astromesh-adk
+uv sync --locked --extra test
+uv run pytest -v --cov=astromesh_adk --cov-fail-under=77
 ```
 
 ### Forge

@@ -118,6 +118,26 @@ jobs:
         working-directory: astromesh-orbit
         run: uv run pytest -v -m "not orbit_gcp"
 
+  test-adk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        working-directory: astromesh-adk
+        run: uv sync --locked --extra test
+      # 77.94% is the suite's coverage of astromesh_adk on 2026-12-26. The gate
+      # fails the job if a change drops the package below 77%.
+      - name: Tests
+        working-directory: astromesh-adk
+        run: uv run pytest -v --cov=astromesh_adk --cov-report=term-missing --cov-fail-under=77
+
   test-glyph:
     runs-on: ubuntu-latest
     steps:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Un equipo ADK `swarm` sin `entry_agent` y sin `agents` levanta `ValueError`, no `IndexError`.
+
 ### Changed
 
 - `docs/DEBT.md` deja de decir que `source: shockfront` no salió en una release y que
@@ -18,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI corre la suite de `astromesh-adk` y falla si la cobertura de `astromesh_adk` baja de 77%.
 - Forge ofrece `shockfront` en la lista de fuentes de un candidato de modelo. Al elegirlo,
   se sacan el modelo y el endpoint de arranque de Ollama, para que el alias y el endpoint
   por defecto queden a cargo del autor y del runtime.
