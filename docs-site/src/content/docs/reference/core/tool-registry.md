@@ -259,6 +259,13 @@ spec:
 
 The filter runs both when `get_tool_schemas(permitidas)` builds the schemas and when a tool executes. Registered names are `<slug>_<action>` for `integration`, `api` and `mcp` tools and `kb_*` for knowledge bundles. A pattern that matches no tool, or a result with no tools left, is logged as a warning; a `prefetch` that names a disallowed tool is an `AgentConfigError`. `ToolDefinition.permissions` no longer exists: `register_internal(...)` and `register_agent_tool(...)` with `permissions=` raise `TypeError`. Use `confirm` for [writes that need a human yes](/astromesh/configuration/confirmation-gate/).
 
+## External tool guards
+
+`AgentRuntime.add_tool_guard(guard, agent=None)` wraps `ToolRegistry.execute` without
+the caller reading the runtime's private agent map. The guard is reinstalled when a
+reload or deploy replaces an agent. `AgentRuntime.tool_registry(name)` and `Agent.tools`
+are the public way to reach a registry. See [Runtime Engine](/astromesh/reference/core/runtime-engine/).
+
 ## Rate Limiting
 
 Per-tool rate limits prevent abuse and control cost:

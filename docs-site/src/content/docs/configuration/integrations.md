@@ -72,6 +72,16 @@ curl localhost:8000/v1/integrations/google_sheets # + every action and its param
 Neither endpoint returns credential **values** — only which credential material a
 connection has to supply. That is what a control plane reads to draw its connections UI.
 
+## Operator catalog
+
+`ASTROMESH_INTEGRATIONS_DIR` (unset by default) points at a directory of
+`<slug>/integration.yaml` manifests, the same format as the shipped catalog, so an
+operator can add integrations without rebuilding the package. A shipped slug wins and
+the duplicate is skipped with an error in the log. Actions with `handler` are rejected:
+only declared requests are accepted. A missing directory is logged and the runtime still
+starts. Directories whose name starts with `.` — the `..data` entries of a Kubernetes
+ConfigMap — are ignored. Without the variable the catalog is only the shipped one.
+
 ## Declaring one in an agent
 
 ```yaml

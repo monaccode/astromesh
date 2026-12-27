@@ -607,8 +607,12 @@ accepted. Both `X-Shockfront-Key` and `Authorization: Bearer` are sent; the edge
 - **Cost is 0.** Shockfront enforces the budget, so cost reports show Shockfront traffic at 0. Under
   `cost_optimized` a 0-cost candidate ties with Ollama and beats priced sources; set
   `routing.strategy` or the order of candidates where you want it.
-- The response `model` is the alias. `supports_vision` is always true. No session header is
-  sent in this release.
+- The response `model` is the alias. `supports_vision` is always true.
+- During an agent run each request carries `X-Shockfront-Session`, so a late block can
+  quarantine the rest of the conversation. The value is the run's `session_id` when it
+  matches `[A-Za-z0-9._:-]{1,128}`; any other id travels as `sha256-` plus its hex digest.
+  The header is omitted outside a run. The same header is sent by an `openai_compat`
+  candidate whose `headers` include `X-Shockfront-Key`.
 
 ---
 

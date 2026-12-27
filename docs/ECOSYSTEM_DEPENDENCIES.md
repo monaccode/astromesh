@@ -36,6 +36,11 @@ These components are part of the Astromesh ecosystem but live in their own repos
 |-----------|------------|-----------------|-----------------|--------|
 | **Cortex** | [`astromesh-cortex`](https://github.com/monaccode/astromesh-cortex) | `0.29.0` | Author | Shipped |
 | **Leia** | [`astromesh-leia`](https://github.com/monaccode/astromesh-leia) | `0.13.0` | Author | Shipped |
+| **Orrery** | [`astromesh-orrery`](https://github.com/monaccode/astromesh-orrery) | `0.1.0` | Author | Shipped (build from source) |
+| **SDD** | [`astromesh-sdd`](https://github.com/monaccode/astromesh-sdd) | `0.1.0` | Author | Shipped |
+| **RAG** | [`astromesh-rag`](https://github.com/monaccode/astromesh-rag) | `0.1.0` | Execute | Shipped ([PyPI](https://pypi.org/project/astromesh-rag/)) |
+| **Context** | [`astromesh-context`](https://github.com/monaccode/astromesh-context) | `0.1.0` | Execute | Shipped ([PyPI](https://pypi.org/project/astromesh-context/)) |
+| **A2A** | [`astromesh-a2a`](https://github.com/monaccode/astromesh-a2a) | `0.1.1` | Reach | Shipped ([PyPI](https://pypi.org/project/astromesh-a2a/)) |
 | **Herald** | [`astromesh-herald`](https://github.com/monaccode/astromesh-herald) | `0.16.0` | Reach | Shipped |
 | **OS** | [`astromesh-os`](https://github.com/monaccode/astromesh-os) | `0.13.8` | Ship | Shipped |
 | **Prisma** | [`astromesh-prisma`](https://github.com/monaccode/astromesh-prisma) | `0.2.1` | Ship | In development |
@@ -69,10 +74,11 @@ flowchart TB
         orbit["astromesh-orbit"]
     end
 
-    adk -->|>=0.40.0| core
-    cli -->|>=0.40.0| core
-    node -->|>=0.40.0| core
-    node -->|>=0.3.0| cli
+    adk -->|>=0.71.0| core
+    cli -->|>=0.71.0| core
+    node -->|>=0.60.0| core
+    node -->|>=0.3.1| cli
+    core -->|">=0.1,<0.2"| okf["astromesh-okf"]
     core -.optional: extra glyph.->|>=0.1.1| glyph
     orbit -.plugin for.-> cli
 ```
@@ -81,11 +87,14 @@ flowchart TB
 
 | Consumer package | Declared dependency | Minimum version | Notes |
 |------------------|---------------------|-----------------|-------|
-| `astromesh-adk` | `astromesh` | `>=0.40.0` | Editable path source in the monorepo (`..`) |
-| `astromesh-cli` | `astromesh` | `>=0.40.0` | Editable path source in the monorepo (`..`) |
-| `astromesh-node` | `astromesh` | `>=0.40.0` | Editable path source in the monorepo (`..`) |
-| `astromesh-node` | `astromesh-cli` | `>=0.3.0` | Editable path source (`../astromesh-cli`) |
+| `astromesh-adk` | `astromesh` | `>=0.71.0` | Editable path source in the monorepo (`..`) |
+| `astromesh-cli` | `astromesh` | `>=0.71.0` | Editable path source in the monorepo (`..`) |
+| `astromesh-node` | `astromesh` | `>=0.60.0` | Editable path source in the monorepo (`..`) |
+| `astromesh-node` | `astromesh-cli` | `>=0.3.1` | Editable path source (`../astromesh-cli`) |
+| `astromesh` | `astromesh-okf` | `>=0.1,<0.2` | Base dependency: the core imports it for `spec.knowledge.bundle` and the `kb_*` tools. Published on PyPI, not a path source |
 | `astromesh` | `astromesh-glyph` | `>=0.1.1` | Optional extra only (`astromesh[glyph]`); editable path source in the monorepo |
+
+These are the floors the packages actually declare, read from their `pyproject.toml`.
 
 ### 2.2 Plugin wiring
 

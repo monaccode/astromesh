@@ -58,6 +58,9 @@ team = AgentTeam(
 )
 ```
 
+A swarm needs `entry_agent` or at least one agent in `agents`. A team with neither raises
+`ValueError` naming the team.
+
 ### Parallel Fan-Out
 
 ```python
