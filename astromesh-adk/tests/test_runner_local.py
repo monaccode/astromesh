@@ -311,6 +311,29 @@ async def test_run_team_supervisor_delegates_to_worker():
 
 
 @pytest.mark.asyncio
+async def test_run_team_swarm_without_entry_or_agents_raises():
+    rt = ADKRuntime(provider_factory=lambda p, m, c: FakeProvider(m))
+    team = AgentTeam(name="empty", pattern="swarm")
+    with pytest.raises(ValueError, match="swarm team 'empty' has no entry_agent and no agents"):
+        await rt.run_team(team, "q", "s")
+
+
+@pytest.mark.asyncio
+async def test_run_team_swarm_without_entry_uses_first_agent():
+    from astromesh_adk.agent import agent
+
+    @agent(name="triage", model="claude-triage")
+    async def _triage(ctx):
+        """triage"""
+        return
+
+    rt = ADKRuntime(provider_factory=lambda p, m, c: FakeProvider(m, content="from-first"))
+    team = AgentTeam(name="t", pattern="swarm", agents=[_triage])
+    result = await rt.run_team(team, "need a draft", "s")
+    assert result.answer == "from-first"
+
+
+@pytest.mark.asyncio
 async def test_run_team_swarm_handoff_answer_is_final():
     from astromesh_adk.agent import agent
 
