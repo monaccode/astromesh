@@ -50,6 +50,9 @@ class WorkflowEngine:
         self._workflows: dict[str, WorkflowSpec] = {}
         self._executor: StepExecutor | None = None
         self._store: WorkflowRunStore = store if store is not None else InMemoryRunStore()
+        # Credenciales de la corrida, solo en memoria. El store persiste el
+        # trigger y `GET /v1/workflows/runs/{id}` lo devuelve.
+        self._run_connections: dict[str, dict] = {}
 
     async def bootstrap(self):
         loader = WorkflowLoader(self._workflows_dir)
@@ -72,7 +75,12 @@ class WorkflowEngine:
         del dir en bootstrap. Habilita correr blueprints generados dinámicamente."""
         self._workflows[spec.name] = spec
 
-    async def run(self, workflow_name: str, trigger: dict[str, Any]) -> WorkflowRunResult:
+    async def run(
+        self,
+        workflow_name: str,
+        trigger: dict[str, Any],
+        connections: dict | None = None,
+    ) -> WorkflowRunResult:
         """Starts a new durable run: creates a WorkflowRun in the store, then drives it.
 
         Synchronous façade: a workflow with no WAIT step returns the full
@@ -93,7 +101,16 @@ class WorkflowEngine:
             created_at=datetime.now(UTC).isoformat(),
         )
         await self._store.create(run)
-        return await self._drive(wf, run)
+        if connections:
+            self._run_connections[run.run_id] = dict(connections)
+        try:
+            result = await self._drive(wf, run)
+        except Exception:
+            self._run_connections.pop(run.run_id, None)
+            raise
+        if result.status != "suspended":
+            self._run_connections.pop(run.run_id, None)
+        return result
 
     async def resume(self, run_id: str, payload: dict[str, Any]) -> WorkflowRunResult:
         """Resumes a suspended run: injects `payload` as the wait step's output,
@@ -182,11 +199,23 @@ class WorkflowEngine:
         run.status = "rejected"
         run.updated_at = decided_at
         await self._store.save(run)
+        self._run_connections.pop(run.run_id, None)
         return WorkflowRunResult(
             workflow_name=run.workflow_name, status="rejected", run_id=run.run_id
         )
 
     async def _drive(self, wf: WorkflowSpec, run: WorkflowRun) -> WorkflowRunResult:
+        """Drive the run and drop in-memory connections once it is no longer suspended."""
+        try:
+            result = await self._drive_steps(wf, run)
+        except Exception:
+            self._run_connections.pop(run.run_id, None)
+            raise
+        if result.status != "suspended":
+            self._run_connections.pop(run.run_id, None)
+        return result
+
+    async def _drive_steps(self, wf: WorkflowSpec, run: WorkflowRun) -> WorkflowRunResult:
         """Executes wf from run.current_index; checkpoints the run after each step;
         stops and persists as "suspended" if a step returns SUSPENDED (a WAIT step).
         """
@@ -200,7 +229,11 @@ class WorkflowEngine:
         # Un executor inyectado que no sepa atarse (los stubs de test) se usa tal cual.
         executor = self._executor
         if hasattr(executor, "bind"):
-            executor = executor.bind(parent_trace_id=tracing.trace_id, session_id=run.run_id)
+            executor = executor.bind(
+                parent_trace_id=tracing.trace_id,
+                session_id=run.run_id,
+                connections=self._run_connections.get(run.run_id),
+            )
 
         start = time.time()
         step_results: dict[str, Any] = {}

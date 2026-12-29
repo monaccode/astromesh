@@ -14,6 +14,7 @@ import httpx
 from astromesh.errors import ModelProviderError
 
 from .base import CompletionChunk, CompletionResponse, read_cached_tokens
+from .run_key import current_run_key
 from .run_session import SESSION_HEADER, current_run_session
 
 # Pricing per 1 000 tokens (input, output) in USD
@@ -286,19 +287,38 @@ class OpenAICompatProvider:
         self._extra_headers: dict[str, str] = _resolve_headers(config.get("headers"))
         self._client: httpx.AsyncClient | None = None
 
-    def _shockfront_session_headers(self) -> dict[str, str]:
-        """Per-request session header for a Shockfront call. Empty otherwise.
+    def _talks_to_shockfront(self) -> bool:
+        """True when this provider authenticates to Shockfront.
 
-        The managed source and a gateway configured with `X-Shockfront-Key` both
-        put that key on the client. The session is per run, so it cannot live on
-        the client built once at startup.
+        The managed source is identified by its label: a pool with no process
+        key leaves `X-Shockfront-Key` off the client built at startup, and the
+        tenant key arrives only for the run. A gateway configured with that
+        header is the other Shockfront path.
         """
-        if not any(name.lower() == "x-shockfront-key" for name in self._extra_headers):
+        if self.provider_label == "shockfront":
+            return True
+        return any(name.lower() == "x-shockfront-key" for name in self._extra_headers)
+
+    def _shockfront_session_headers(self) -> dict[str, str]:
+        """Per-request Shockfront headers. Empty when the call is not Shockfront.
+
+        The session and a tenant key are per run, so neither can live on the
+        client built once at startup. A tenant key overrides the process key
+        for this request only. On the managed source the same key is also sent
+        as `Authorization`; a gateway keeps its own upstream `Authorization`.
+        """
+        if not self._talks_to_shockfront():
             return {}
+        headers: dict[str, str] = {}
+        run_key = current_run_key()
+        if run_key:
+            headers["X-Shockfront-Key"] = run_key
+            if self.provider_label == "shockfront":
+                headers["Authorization"] = f"Bearer {run_key}"
         session = current_run_session()
-        if not session:
-            return {}
-        return {SESSION_HEADER: session}
+        if session:
+            headers[SESSION_HEADER] = session
+        return headers
 
     async def _get_client(self) -> httpx.AsyncClient:
         if not self.api_key:

@@ -581,6 +581,13 @@ Keys: `model` (alias), `endpoint` (default `https://gw.shockfront.ai/managed/v1`
 accepted. Both `X-Shockfront-Key` and `Authorization: Bearer` are sent; the edge ignores
 `Authorization`. The key never appears in logs, traces or error messages.
 
+A run can carry its own Shockfront key. The control plane puts it in the run
+`connections` bundle under the name `shockfront`, with `api_key` in the material.
+That key wins over `SHOCKFRONT_KEY` for that run only, including `memory.shared`.
+If the bundle has no such connection, the runtime reads `connections.yaml`.
+A chain and a workflow tool step receive the same bundle. The key is not stored in the persisted workflow trigger or in the tool arguments.
+A shared runtime pool must not rely on one process key for every tenant.
+
 > **Warning:** A direct fallback can bypass the firewall: if a managed primary has a non-Shockfront fallback (like `ollama` above), any non-block error on the primary sends the request to that fallback, unfiltered. Blocks never fall back, but timeouts, `managed.*` and 401 do. That layout is your choice; use only Shockfront candidates if every request must go through the firewall.
 
 > **Warning:** Keep a router that mixes Shockfront and direct candidates on an order-preserving strategy (`cost_optimized` with the Shockfront candidate first). Under `latency_optimized` or `round_robin` the direct candidate can come first on a later request, so a prompt the firewall blocked can be sent again and be answered by the direct candidate, unfiltered. The agent still loads, and the runtime logs a warning naming the agent, role and strategy.
