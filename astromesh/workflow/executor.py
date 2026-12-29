@@ -28,9 +28,14 @@ class _SilentUndefined(Undefined):
 class StepExecutor:
     """Dispatches individual workflow steps: agent, tool, or switch."""
 
-    def __init__(self, runtime, tool_registry, parent_trace_id=None, session_id=None):
+    def __init__(
+        self, runtime, tool_registry, parent_trace_id=None, session_id=None, connections=None
+    ):
         self._runtime = runtime
         self._tool_registry = tool_registry
+        # Bundle de la corrida. No va al contexto persistido del workflow: ahí
+        # quedaría la clave en `GET /v1/workflows/runs/{id}`.
+        self._connections = connections
         # Sandbox: `when` y los argumentos vienen del YAML del workflow (SSTI).
         self._jinja = ImmutableSandboxedEnvironment(loader=BaseLoader(), undefined=_SilentUndefined)
         # Entorno estricto para las guardas que lo pidan: un `when` con un campo
@@ -44,7 +49,7 @@ class StepExecutor:
         self._parent_trace_id = parent_trace_id
         self._session_id = session_id
 
-    def bind(self, parent_trace_id, session_id) -> StepExecutor:
+    def bind(self, parent_trace_id, session_id, connections=None) -> StepExecutor:
         """Devuelve un executor igual a este pero atado al trace y la sesión de una
         corrida. `_drive` lo llama por run; los stubs de test que no lo implementan
         se usan tal cual."""
@@ -53,6 +58,7 @@ class StepExecutor:
             tool_registry=self._tool_registry,
             parent_trace_id=parent_trace_id,
             session_id=session_id,
+            connections=connections,
         )
 
     async def execute_step(self, step: StepSpec, context: dict[str, Any]) -> StepResult:
@@ -134,6 +140,7 @@ class StepExecutor:
             rendered_input,
             session_id=session_id,
             parent_trace_id=self._parent_trace_id,
+            connections=self._connections,
             # `rendered_input` es la plantilla del paso, resuelta contra la
             # salida de un paso anterior — no algo que la persona escribió en
             # esta corrida. Ver Agent.run / desde_humano.
@@ -151,7 +158,16 @@ class StepExecutor:
                 arguments[key] = self._render(val, ctx)
             else:
                 arguments[key] = val
-        result = await self._tool_registry.execute(step.tool, arguments)
+        # El bundle va en el context, no en los argumentos: los argumentos
+        # pueden terminar en la traza del paso.
+        result = await self._tool_registry.execute(
+            step.tool,
+            arguments,
+            {
+                "connections": self._connections or {},
+                "session": self._session_id or "",
+            },
+        )
         elapsed = (time.time() - start) * 1000
         return StepResult(
             name=step.name, status=StepStatus.SUCCESS, output=result, duration_ms=elapsed

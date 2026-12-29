@@ -17,6 +17,10 @@ the alias stays stable across the alias's fail-over targets, and traces show wha
 
 During an agent run, each request also carries ``X-Shockfront-Session`` with that run's session,
 so a late block can quarantine the rest of the conversation. The header is omitted outside a run.
+
+A run may also carry a tenant key in ``connections["shockfront"]``. That key is sent for this
+run only and wins over the process key. The shared client is not rebuilt with it, so one
+tenant's key cannot stick to the next tenant's request.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ import httpx
 from astromesh.errors import ModelProviderError, ProviderBlockedError
 
 from .openai_compat import OpenAICompatProvider
+from .run_key import current_run_key
 
 DEFAULT_ENDPOINT = "https://gw.shockfront.ai/managed/v1"
 DEFAULT_KEY_ENV = "SHOCKFRONT_KEY"
@@ -97,10 +102,37 @@ class ShockfrontProvider(OpenAICompatProvider):
         config["api_key_env"] = config.get("api_key_env") or DEFAULT_KEY_ENV
         super().__init__(config)
         # Set after the base class validated `headers` (there are none), so the reserved-name
-        # check never sees it and nothing configured can collide with it. An empty key leaves
-        # this empty, and the base _get_client() raises model_missing_api_key before any request.
+        # check never sees it and nothing configured can collide with it. An empty process key
+        # leaves this empty; `_get_client` then accepts a tenant key bound for the run.
         if self.api_key:
             self._extra_headers = {"X-Shockfront-Key": self.api_key}
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        """Build the shared client. A tenant key can stand in for the process key.
+
+        The tenant key is applied per request, not baked into this client: the
+        provider instance is shared by every tenant on the pool.
+        """
+        if not self.api_key and not current_run_key():
+            raise ModelProviderError(
+                f"No API key for OpenAI-compatible provider (model '{self.model}').",
+                hint=(
+                    f"Set the {self.api_key_env} environment variable, pass "
+                    f"'api_key' in the provider config, or send the tenant key in "
+                    f"the run connections. Endpoint: {self.base_url}"
+                ),
+                code="model_missing_api_key",
+            )
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                base_url=self.base_url,
+                timeout=self.timeout,
+                headers={
+                    **self._extra_headers,
+                    "Authorization": f"Bearer {self.api_key}",
+                },
+            )
+        return self._client
 
     async def _raise_for_status(self, resp: httpx.Response, model: str) -> None:
         """Turn Shockfront's error bodies into errors that say what happened.

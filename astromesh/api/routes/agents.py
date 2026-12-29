@@ -363,6 +363,9 @@ async def run_agent(agent_name: str, request: AgentRunRequest, http_request: Req
                     # Persisted with the run: no runtime-reserved `_` key goes in.
                     "context": {k: v for k, v in context.items() if not k.startswith("_")},
                 },
+                # Fuera del trigger: el store persiste el trigger y lo devuelve
+                # `GET /v1/workflows/runs/{id}`. La clave del tenant no puede quedar ahí.
+                connections=request.connections,
             )
             paso_a = wf_result.steps.get(agent_name)
             result = paso_a.output if paso_a and isinstance(paso_a.output, dict) else {}

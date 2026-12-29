@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Una corrida puede llevar la clave Shockfront del tenant en `connections.shockfront.api_key`.
+  Esa clave gana sobre `SHOCKFRONT_KEY` solo durante esa corrida, también en `memory.shared`,
+  y no queda en el cliente compartido del pool. Si el bundle no la trae, se lee
+  `connections.yaml`. Una cadena y un paso tool del workflow reciben el mismo
+  bundle, sin guardarlo en el trigger persistido ni en los argumentos de la tool.
+
 ### Fixed
 
 - Un equipo ADK `swarm` sin `entry_agent` y sin `agents` levanta `ValueError`, no `IndexError`.

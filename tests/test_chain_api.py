@@ -256,6 +256,45 @@ async def test_run_de_cadena_no_persiste_claves_internas(client):
     assert "_provider_override" not in detalle.text
 
 
+async def test_cadena_reenvia_connections_y_no_las_persiste(client):
+    """La clave del tenant llega a cada paso y no queda en el run guardado."""
+    _falsificar_agentes(
+        client,
+        {"a": 'Ok.\n```json\n{"score": 9}\n```', "b": "mail", "c": "crm"},
+    )
+    runtime = client.app_state.workflow_engine._runtime
+    visto: list = []
+    original = runtime.run
+
+    async def run_espia(*args, **kwargs):
+        visto.append(kwargs.get("connections"))
+        return await original(*args, **kwargs)
+
+    runtime.run = run_espia
+    secreto = "sf_tenant_no_guardar"
+    try:
+        resp = await client.post(
+            "/v1/agents/a/run",
+            json={
+                "query": "un lead",
+                "session_id": "s1",
+                "connections": {"shockfront": {"api_key": secreto}},
+            },
+        )
+    finally:
+        runtime.run = original
+
+    assert resp.status_code == 200
+    assert visto
+    assert all(item == {"shockfront": {"api_key": secreto}} for item in visto)
+    runs = _runs_guardados(client)
+    assert len(runs) == 1
+    detalle = await client.get(f"/v1/workflows/runs/{runs[0].run_id}")
+    assert detalle.status_code == 200
+    assert secreto not in detalle.text
+    assert secreto not in resp.text
+
+
 async def test_engine_no_persiste_provider_override_aunque_lo_reciba(client):
     """Defensa en profundidad: aunque un caller futuro lo meta en el trigger, no se guarda."""
     from astromesh.chain.compiler import chain_workflow_name

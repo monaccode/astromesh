@@ -1145,6 +1145,24 @@ class AgentRuntime:
             self._resolver = CredentialResolver(self._config_dir / "connections.yaml")
         return self._resolver
 
+    def _connections_for_run(self, connections: dict | None) -> dict:
+        """Bundle de la corrida, con la conexión `shockfront` del archivo si falta.
+
+        El bundle de Nexus gana. `connections.yaml` cubre un nodo sin plano de
+        control. El dict que llega no se modifica.
+        """
+        bundle = dict(connections or {})
+        if "shockfront" in bundle:
+            return bundle
+        resolved = self._credential_resolver().resolve("shockfront", bundle)
+        if resolved is None:
+            return bundle
+        material = dict(resolved.material)
+        if resolved.base_url:
+            material.setdefault("base_url", resolved.base_url)
+        bundle["shockfront"] = material
+        return bundle
+
     def _build_agent(self, config):
         spec = config["spec"]
         metadata = config["metadata"]
@@ -1795,7 +1813,7 @@ class AgentRuntime:
             context,
             parent_trace_id=parent_trace_id,
             on_event=on_event,
-            connections=connections,
+            connections=self._connections_for_run(connections),
             desde_humano=desde_humano,
             admite_propuestas=admite_propuestas,
             propuestas_padre=propuestas_padre,
@@ -2472,11 +2490,20 @@ class Agent:
                 return 0
             return acumulador.tokens_bajo(run_id, self._guardrails.tokens_of)
 
+        from astromesh.providers.run_key import (
+            bind_run_key,
+            key_from_connections,
+            reset_run_key,
+        )
         from astromesh.providers.run_session import bind_run_session, reset_run_session
 
         # Las llamadas al modelo de esta corrida, y las del resumen de memoria,
         # llevan la sesión. Un hijo vuelve a entrar acá con el mismo session_id.
         session_token = bind_run_session(session_id)
+        # La clave Shockfront del tenant, si la corrida la trae. Sin ella la
+        # corrida hereda la que ya estuviera ligada (un hijo) o usa la del proceso.
+        run_key = key_from_connections(connections)
+        key_token = bind_run_key(run_key) if run_key else None
         try:
             # Estado que el `except GuardrailBlocked` de abajo necesita.
             propuestas: list[dict] | str = []
@@ -3388,6 +3415,8 @@ class Agent:
             current_loop_log.reset(log_token)
             inherited_budget.reset(herencia_token)
             reset_run_session(session_token)
+            if key_token is not None:
+                reset_run_key(key_token)
             # Barre lo que `habilitar` dejó confirmado y sin usar (la persona
             # dijo que sí pero el modelo nunca llamó la tool en esta corrida) —
             # `tool_fn` ya consume al usar, esto es sólo el resto. Mira el
