@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AGENTS.md`, `CLAUDE.md` y `CONTRIBUTING.md` distinguen la rama por defecto de GitHub
   (`main`) de la rama de integración (`develop`). `ecosystem.ts` pasa el core a 0.77.0, y las
   tablas de `docs/ECOSYSTEM_DEPENDENCIES.md` vuelven a las versiones actuales.
+- Las páginas de proveedores dejan de decir que no se manda header de sesión: una corrida
+  manda `X-Shockfront-Session`. El badge de docs del README apunta a `main`. Herald queda
+  en 0.16.0 en la tabla del ecosistema, y las guías de Forge, runtime, integraciones y ADK
+  documentan el comportamiento que ya está en el código.
 
 ### Added
 

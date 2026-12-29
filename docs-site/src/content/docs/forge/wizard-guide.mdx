@@ -22,7 +22,8 @@ Define who your agent is.
 Configure the LLM provider and parameters.
 
 **Primary model:**
-- Select a provider (OpenAI, Anthropic, Ollama, etc.) and model.
+- Select a provider (Ollama, OpenAI compatible, OpenAI, Azure OpenAI, LiteLLM, Centinela, or Shockfront) and model.
+- Choosing **Shockfront** clears the Ollama starter model `llama3.1:8b` and the starter endpoints `http://ollama:11434`, `http://localhost:11434` and `http://127.0.0.1:11434`. The model is a catalog alias, and an empty endpoint uses `https://gw.shockfront.ai/managed/v1`.
 - Set parameters: `temperature`, `top_p`, `max_tokens`.
 
 **Fallback model (optional):**

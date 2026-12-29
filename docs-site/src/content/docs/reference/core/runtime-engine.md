@@ -61,6 +61,38 @@ Return a list of all loaded agent names.
 def list_agents() -> list[str]
 ```
 
+#### `runtime.add_tool_guard(guard, agent=None)`
+
+Install an external tool guard. `guard` is awaited as
+`guard(execute, tool_name, arguments, context)` and must return the dict the caller
+sees. `agent` limits it to one deployed agent; `None` covers every agent and every
+registry attached with `attach_tool_registry` (workflow `tool` steps). The guard is
+reapplied when `reload` or `deploy_agent` replaces an agent. An unknown `agent` raises
+`ValueError`.
+
+```python
+def add_tool_guard(self, guard, *, agent: str | None = None) -> None
+```
+
+#### `runtime.tool_registry(agent_name)`
+
+Return the public `ToolRegistry` of a deployed agent. Raises `ValueError` if the agent
+is not loaded.
+
+```python
+def tool_registry(self, agent_name: str) -> ToolRegistry
+```
+
+#### `runtime.attach_tool_registry(registry)`
+
+Apply the runtime-wide tool guards (`add_tool_guard(..., agent=None)`) to a registry
+the runtime does not own. Workflow `tool` steps run on their own registry; attaching it
+here makes those steps see the same guards.
+
+```python
+def attach_tool_registry(self, registry: ToolRegistry) -> None
+```
+
 ## Configuration Loading Flow
 
 ```mermaid

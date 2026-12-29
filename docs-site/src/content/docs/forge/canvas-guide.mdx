@@ -54,7 +54,7 @@ Selecting any node on the canvas opens a contextual properties panel on the righ
 |-----------|------------|
 | **Agent** | Name, model, orchestration pattern, status |
 | **Tool** | Name, type (`builtin`/`agent`), target agent for `agent`, description |
-| **Model** | Provider, model name, endpoint, parameters (temperature, top_p, max_tokens), `context_window`. Saving keeps `timeout`, `api_key_env`, `source`/`providerRef` |
+| **Model** | Provider, model name, endpoint, parameters (temperature, top_p, max_tokens), `context_window`. Sources include Shockfront. Choosing Shockfront clears the Ollama starter model and the local Ollama endpoints, so the alias and the default endpoint stay with the author and the runtime. Saving keeps `timeout`, `api_key_env`, `source`/`providerRef` |
 | **Guardrail** | Type, action, message and the fields of that type (see the [wizard](/astromesh/forge/wizard-guide/#guardrails)) |
 | **Memory** | Backend, strategy, max_turns, TTL |
 

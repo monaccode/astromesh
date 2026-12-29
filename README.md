@@ -13,7 +13,7 @@
   <a href="https://github.com/monaccode/astromesh/actions/workflows/ci.yml"><img src="https://github.com/monaccode/astromesh/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://pypi.org/project/astromesh/"><img src="https://img.shields.io/pypi/v/astromesh?label=PyPI&color=f472b6" alt="PyPI"></a>
   <a href="https://hub.docker.com/r/fulfarodev/astromesh"><img src="https://img.shields.io/badge/docker-fulfarodev%2Fastromesh-0db7ed" alt="Docker image"></a>
-  <a href="https://monaccode.github.io/astromesh/"><img src="https://github.com/monaccode/astromesh/actions/workflows/docs.yml/badge.svg?branch=develop" alt="Docs"></a>
+  <a href="https://monaccode.github.io/astromesh/"><img src="https://github.com/monaccode/astromesh/actions/workflows/docs.yml/badge.svg?branch=main" alt="Docs"></a>
   <a href="https://github.com/monaccode/astromesh/blob/develop/LICENSE"><img src="https://img.shields.io/github/license/monaccode/astromesh" alt="Apache-2.0"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.12%2B-3776ab" alt="Python 3.12+"></a>
 </p>

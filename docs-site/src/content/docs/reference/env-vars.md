@@ -34,6 +34,7 @@ These variables affect runtime behavior regardless of deployment method.
 | `ASTROMESH_SSE_POLL_INTERVAL` | `1.0` | Seconds between event-queue polls on the agent-channel SSE stream |
 | `ASTROMESH_SSE_KEEPALIVE_EVERY` | `15` | Seconds between SSE keepalive comments |
 | `ASTROMESH_SSE_IDLE_EXIT_AFTER` | `30` | Seconds of idle before the SSE stream closes |
+| `ASTROMESH_INTEGRATIONS_DIR` | (unset) | Optional operator directory of `<slug>/integration.yaml` manifests, same format as the shipped catalog. A shipped slug wins, actions with `handler` are rejected, and directories whose name starts with `.` are ignored. See [Integrations](/astromesh/configuration/integrations/#operator-catalog) |
 
 ## Logging
 
@@ -51,7 +52,7 @@ Uvicorn's own access/error logs are still controlled by `uvicorn --log-level`.
 
 ## Provider API Keys
 
-The runtime reads no provider key by a fixed name. Each provider block names the variable that holds its key with `api_key_env`; for `openai_compat` (and `openai`, `azure_openai`) it defaults to `OPENAI_API_KEY`. The LiteLLM provider also reads `api_key_env`, and LiteLLM itself picks up its usual per-vendor variables (`ANTHROPIC_API_KEY`, …). See [Providers](/astromesh/configuration/providers/).
+The runtime reads no provider key by a fixed name. Each provider block names the variable that holds its key with `api_key_env`; for `openai_compat` (and `openai`, `azure_openai`) it defaults to `OPENAI_API_KEY`. A `shockfront` candidate defaults to `SHOCKFRONT_KEY`. The LiteLLM provider also reads `api_key_env`, and LiteLLM itself picks up its usual per-vendor variables (`ANTHROPIC_API_KEY`, …). See [Providers](/astromesh/configuration/providers/).
 
 ## Memory Backends
 

@@ -23,13 +23,13 @@ Key facts:
 
 | Path | What it is | Current version |
 |------|------------|-----------------|
-| `astromesh/` | Core runtime (PyPI package `astromesh`) | `0.40.0` |
-| `astromesh-adk/` | Agent Development Kit — Python SDK (`astromesh-adk`) | `0.2.0` |
-| `astromesh-cli/` | `astromeshctl` command-line tool (`astromesh-cli`) | `0.2.0` |
-| `astromesh-node/` | Cross-platform installer/daemon (`astromesh-node`) | `0.1.1` |
-| `astromesh-orbit/` | Cloud-native deployment tool (`astromesh-orbit`) | `0.4.0` |
-| `astromesh-glyph/` | Action language for LLM agents (`astromesh-glyph`) | `0.1.0` |
-| `astromesh-forge/` | Visual agent builder (React/Vite/TypeScript) | `0.24.0` |
+| `astromesh/` | Core runtime (PyPI package `astromesh`) | `0.77.0` |
+| `astromesh-adk/` | Agent Development Kit — Python SDK (`astromesh-adk`) | `0.7.1` |
+| `astromesh-cli/` | `astromeshctl` command-line tool (`astromesh-cli`) | `0.4.1` |
+| `astromesh-node/` | Cross-platform installer/daemon (`astromesh-node`) | `0.1.10` |
+| `astromesh-orbit/` | Cloud-native deployment tool (`astromesh-orbit`) | `0.4.4` |
+| `astromesh-glyph/` | Action language for LLM agents (`astromesh-glyph`) | `0.1.3` |
+| `astromesh-forge/` | Visual agent builder (React/Vite/TypeScript) | `0.29.1` |
 | `vscode-extension/` | Official VS Code extension | `0.1.0` |
 | `docs-site/` | Documentation site (Astro + Starlight) | `0.1.0` |
 | `native/` | Optional Rust native extension (`astromesh-native`) | `0.1.0` |
