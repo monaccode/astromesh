@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
+from astromesh.observability.env import traces_enabled_from_env
+
 logger = logging.getLogger(__name__)
 
 
@@ -54,9 +56,14 @@ class ChannelEventBus:
         self._lock = threading.Lock()
 
     def emit(self, event: ChannelEvent) -> None:
-        """Store in ring buffer and fan-out to all registered subscriber queues."""
+        """Store in ring buffer and fan-out to all registered subscriber queues.
+
+        With ASTROMESH_TRACES off, the messages of a conversation ("in"/"out") are only
+        delivered live: keeping them for replay would retain the text of the run.
+        """
         with self._lock:
-            self._buffer.append(event)
+            if event.direction == "system" or traces_enabled_from_env():
+                self._buffer.append(event)
             for q in list(self._subscribers):
                 try:
                     q.put_nowait(event)

@@ -62,7 +62,11 @@ uv run pytest
 
 # Branching Model
 
-Main development branch:
+GitHub default branch:
+
+    main
+
+Day-to-day integration branch:
 
     develop
 

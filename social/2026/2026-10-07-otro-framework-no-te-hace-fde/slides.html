@@ -1,0 +1,126 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;700;800&family=JetBrains+Mono:wght@400;500;700&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+:root{--a:#00d4ff;--ad:#06b6d4;--cy:#67e8f9;--am:#fbbf24;--amd:#f59e0b;--bg:#060d15;--bd:rgba(255,255,255,.08);--sf:rgba(255,255,255,.03);--g2:#cbd5e1;--g3:#94a3b8;--red:#f87171}
+*{box-sizing:border-box;margin:0}
+body{background:#000;font-family:'DM Sans',sans-serif;color:#e2e8f0}
+.s{width:1080px;height:1350px;position:relative;overflow:hidden;background:var(--bg);padding:90px 84px;display:flex;flex-direction:column;margin-bottom:20px}
+.s::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(0,212,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,.045) 1px,transparent 1px);background-size:54px 54px;-webkit-mask-image:radial-gradient(ellipse 80% 60% at 50% 35%,#000 30%,transparent 100%)}
+.s::after{content:"";position:absolute;width:900px;height:900px;right:-300px;top:-300px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.14),transparent 70%)}
+.s>*{position:relative;z-index:1}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top img{height:170px;margin:-40px 0 -40px -50px;filter:drop-shadow(0 0 14px rgba(0,212,255,.3))}
+.badge{font:700 20px 'JetBrains Mono';letter-spacing:.15em;color:#1a1204;background:linear-gradient(135deg,var(--am),var(--amd));padding:8px 16px;border-radius:6px;box-shadow:0 0 24px rgba(251,191,36,.35)}
+.kick{font:400 26px Silkscreen;letter-spacing:.04em;color:var(--am)}
+h1{font-size:118px;line-height:1.02;font-weight:300;color:var(--g2);letter-spacing:-.02em}
+h1 b,h2 b{font-weight:800;background:linear-gradient(135deg,var(--a),var(--ad) 55%,var(--cy));-webkit-background-clip:text;color:transparent}
+h1 b.am,h2 b.am{background:linear-gradient(135deg,var(--am),var(--amd));-webkit-background-clip:text}
+h2{font-size:70px;line-height:1.08;font-weight:300;color:var(--g2);letter-spacing:-.01em}
+p.lead{font-size:34px;line-height:1.5;color:var(--g3);font-weight:300}
+.foot{margin-top:auto;display:flex;justify-content:space-between;font:500 22px 'JetBrains Mono';color:var(--g3);opacity:.8}
+.chips{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
+.chip{font:500 24px 'JetBrains Mono';padding:10px 16px;border-radius:8px;border:1px solid rgba(0,212,255,.35);color:#a5f3fc;background:rgba(0,212,255,.07)}
+.chip.am{border-color:rgba(251,191,36,.5);color:#fde68a;background:rgba(251,191,36,.08)}
+/* 10 / 90 */
+.barra{display:flex;height:110px;margin-top:60px;border-radius:14px;overflow:hidden;border:1px solid var(--bd)}
+.barra .diez{width:10%;background:linear-gradient(135deg,var(--a),var(--ad));display:grid;place-items:center;font:800 30px 'JetBrains Mono';color:#031219}
+.barra .noventa{flex:1;background:repeating-linear-gradient(135deg,rgba(251,191,36,.18) 0 18px,rgba(251,191,36,.08) 18px 36px);display:grid;place-items:center;font:800 44px 'JetBrains Mono';color:var(--am)}
+.leyenda{display:flex;justify-content:space-between;margin-top:14px;font:500 22px 'JetBrains Mono';color:var(--g3)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:50px}
+.col{border-radius:14px;padding:28px 30px;border:1px solid var(--bd)}
+.col.bad{background:rgba(248,113,113,.05);border-color:rgba(248,113,113,.3)}
+.col.good{background:rgba(251,191,36,.05);border-color:rgba(251,191,36,.45);box-shadow:0 0 50px rgba(251,191,36,.08)}
+.col .t{font:700 21px "JetBrains Mono";letter-spacing:.08em}
+.col ul{list-style:none;padding:0;margin:18px 0 0}.col li{font-size:31px;line-height:1.3;color:var(--g2);padding:18px 0;border-top:1px solid rgba(255,255,255,.06)}
+.col.bad li{color:var(--g3);text-decoration:line-through;text-decoration-color:rgba(248,113,113,.5)}
+/* estaciones */
+.est{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:44px}
+.e{display:flex;align-items:center;gap:20px;border:1px solid var(--bd);background:var(--sf);border-radius:14px;padding:14px 22px}
+.e img{width:76px;height:76px;object-fit:contain;image-rendering:pixelated;flex:none}
+.e .n{font:400 20px Silkscreen;color:var(--am)}
+.e .p{font-size:30px;font-weight:700;color:#f1f5f9;line-height:1.15}
+.verif{margin-top:30px;border:1px solid rgba(0,212,255,.4);border-radius:14px;padding:22px 28px;background:rgba(0,212,255,.05);font-size:30px;color:var(--g2);font-weight:300}
+.verif b{color:var(--a);font-weight:800}
+/* oferta */
+.tres{display:flex;align-items:center;gap:36px;margin-top:40px}
+.tres .num{font:400 260px/0.85 Silkscreen;color:var(--am);text-shadow:0 0 50px rgba(251,191,36,.45)}
+.tres .txt{font-size:62px;line-height:1.05;font-weight:300;color:var(--g2)}
+.tres .txt b{font-weight:800;color:var(--am)}
+.butacas{display:grid;grid-template-columns:repeat(12,1fr);gap:10px;margin-top:44px}
+.butacas i{height:64px;border-radius:10px;border:2px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03)}
+.butacas i.gratis{border-color:var(--am);background:var(--am);box-shadow:0 0 22px rgba(251,191,36,.45)}
+.datos{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:40px}
+.dato{border:1px solid var(--bd);background:var(--sf);border-radius:14px;padding:20px 24px}
+.dato .k{font:500 20px 'JetBrains Mono';color:var(--g3)}
+.dato .v{font-size:38px;font-weight:800;color:#f1f5f9;margin-top:6px}
+.dato .v s{font-size:26px;font-weight:500;color:var(--g3)}
+.dato.am{border-color:rgba(251,191,36,.5)}.dato.am .v{color:var(--am)}
+.cta{margin-top:34px;display:flex;justify-content:space-between;align-items:center;border-radius:14px;padding:24px 30px;background:linear-gradient(135deg,rgba(0,212,255,.16),rgba(0,212,255,.04));border:2px solid var(--a)}
+.cta span{font-size:30px;color:var(--g2)}
+.cta b{font:400 28px Silkscreen;color:var(--a)}
+.meshi{display:flex;align-items:center;gap:28px;margin-top:56px}
+.meshi .cara{width:150px;height:150px;flex:none;image-rendering:pixelated;background:url(assets/meshi.png) -150px 0/600px 150px}
+.meshi .globo{position:relative;border:2px solid rgba(0,212,255,.45);background:rgba(0,212,255,.06);border-radius:16px;padding:22px 28px;font-size:30px;line-height:1.35;color:var(--g2)}
+.meshi .globo b{color:var(--a)}
+.cohete{position:absolute;right:70px;top:300px;width:186px;image-rendering:pixelated;filter:drop-shadow(0 0 30px rgba(251,191,36,.25))}
+</style></head><body>
+
+<!-- 1 portada -->
+<section class="s" id="s1">
+  <div class="top"><img src="../../_shared/astromesh-logo.png"><span class="badge">MASTERCLASS · SÁB 24/10</span></div>
+  <img class="cohete" src="assets/cohetes.png" style="height:315px">
+  <div style="margin-top:170px"><div class="kick">Opinión impopular</div></div>
+  <h1 style="margin-top:30px;font-size:112px;max-width:760px">Otro framework no te va a hacer <b>FDE</b>.</h1>
+  <p class="lead" style="margin-top:46px;max-width:860px">Hacer un agente de IA es el 10% del trabajo. El otro 90% es lo que se paga, y casi nadie lo enseña.</p>
+  <div class="chips" style="margin-top:50px"><span class="chip am">3 cupos gratis por sorteo</span><span class="chip am">USD 97 promo</span><span class="chip">1 día · en vivo</span></div>
+  <div class="foot"><span>Academia Astromesh</span><span>desliza →</span></div>
+</section>
+
+<!-- 2 el 90% -->
+<section class="s" id="s2">
+  <div class="top"><img src="../../_shared/astromesh-logo.png"><span class="kick">El otro 90%</span></div>
+  <h2 style="margin-top:50px">El agente es lo fácil.<br><b class="am">Todo lo demás</b>, no.</h2>
+  <div class="barra"><div class="diez">10%</div><div class="noventa">90%</div></div>
+  <div class="leyenda"><span>el agente en un notebook</span><span>lo que hace un FDE</span></div>
+  <div class="cmp">
+    <div class="col bad"><div class="t" style="color:var(--red)">LO QUE TE ENSEÑAN</div>
+      <ul><li>Instalar un framework</li><li>Un agente en un notebook</li><li>Una demo que anda una vez</li></ul></div>
+    <div class="col good"><div class="t" style="color:var(--am)">LO QUE SE PAGA</div>
+      <ul><li>Decidir qué hace el modelo</li><li>Cuánto cuesta cada conversación</li><li>Quién responde el lunes a las 3 AM</li></ul></div>
+  </div>
+  <div class="foot"><span>Opinión personal</span><span>2/4</span></div>
+</section>
+
+<!-- 3 el día -->
+<section class="s" id="s3">
+  <div class="top"><img src="../../_shared/astromesh-logo.png"><span class="kick">Un día · 8 estaciones</span></div>
+  <h2 style="margin-top:46px">Tu propio harness,<br><b>desde cero</b>.</h2>
+  <div class="est">
+    <div class="e"><img src="assets/muelle.png"><div><div class="n">1 · Muelle</div><div class="p">Setup y rol FDE</div></div></div>
+    <div class="e"><img src="assets/forja.png"><div><div class="n">2 · Forja</div><div class="p">Loop y tools</div></div></div>
+    <div class="e"><img src="assets/mercado.png"><div><div class="n">3 · Mercado</div><div class="p">Router de modelos</div></div></div>
+    <div class="e"><img src="assets/archivo.png"><div><div class="n">4 · Archivo</div><div class="p">RAG</div></div></div>
+    <div class="e"><img src="assets/ascensor.png"><div><div class="n">5 · Ascensor</div><div class="p">Contexto y caché</div></div></div>
+    <div class="e"><img src="assets/aduana.png"><div><div class="n">6 · Aduana</div><div class="p">Compuertas</div></div></div>
+    <div class="e"><img src="assets/torre.png"><div><div class="n">7 · Torre</div><div class="p">Trazas</div></div></div>
+    <div class="e"><img src="assets/bolsa.png"><div><div class="n">8 · Bolsa</div><div class="p">Costo y precio</div></div></div>
+  </div>
+  <div class="verif">Sin framework. Cada pieza la prueba <b>un verificador contra un modelo real</b>, y te vas con tu harness corriendo en Docker.</div>
+  <div class="foot"><span>Sáb 24/10 · 09:00 a 18:00 ART</span><span>3/4</span></div>
+</section>
+
+<!-- 4 oferta -->
+<section class="s" id="s4">
+  <div class="top"><img src="../../_shared/astromesh-logo.png"><span class="badge">POSTULACIONES ABIERTAS</span></div>
+  <div class="tres" style="margin-top:70px"><div class="num">3</div><div class="txt">cupos <b>gratis</b><br>por sorteo</div></div>
+  <div class="butacas"><i></i><i class="gratis"></i><i></i><i></i><i></i><i class="gratis"></i><i></i><i></i><i></i><i></i><i class="gratis"></i><i></i></div>
+  <p class="lead" style="margin-top:18px;font-size:28px">12 seleccionados. 3 van gratis: los sorteo en vivo el miércoles 21/10.</p>
+  <div class="datos">
+    <div class="dato"><div class="k">cuándo</div><div class="v">Sáb 24 oct</div></div>
+    <div class="dato am"><div class="k">el resto, promo</div><div class="v">USD 97 <s>127</s></div></div>
+  </div>
+  <div class="cta"><span>Postulá con tu LinkedIn</span><b>academia.fainansu.tech</b></div>
+  <div class="meshi"><div class="cara"></div><div class="globo">Soy MESHI, el guía de la estación. <b>Postularte no cuesta nada</b>, y entrás en el sorteo si quedás.</div></div>
+  <div class="foot"><span>Academia Astromesh</span><span>4/4</span></div>
+</section>
+</body></html>

@@ -20,7 +20,7 @@ from astromesh.core.model_router import ModelRouter
 from astromesh.core.prompt_engine import PromptEngine
 from astromesh.core.schema import InvalidToolParameters, normalize_tool_parameters
 from astromesh.core.tokens import DEFAULT_CONTEXT_WINDOW, estimate_tokens, resolve_context_window
-from astromesh.core.tools import CLAVE_META_TOOL, ToolRegistry, ToolType
+from astromesh.core.tools import CLAVE_META_TOOL, ToolGuard, ToolRegistry, ToolType
 from astromesh.errors import (
     AgentConfigError,
     AgentRunTimeout,
@@ -719,6 +719,9 @@ class AgentRuntime:
         # Cierres diferidos de los clientes a2a de agentes reemplazados (reload /
         # deploy): tarea -> registry. Ver `_cerrar_reemplazados`.
         self._cierres: dict[asyncio.Task, ToolRegistry] = {}
+        # Guards externos. `None` es el guard de todo el runtime (agentes y workflows).
+        self._tool_guards: list[tuple[str | None, ToolGuard]] = []
+        self._external_tool_registries: list[ToolRegistry] = []
 
     async def bootstrap(self):
         # Wire OTLP export FIRST: the early returns below must not leave a deployment untraced.
@@ -1618,6 +1621,7 @@ class AgentRuntime:
                         f"{entrada['tool']!r}, que permissions no permite"
                     )
         budgets = parse_budgets(spec.get("budgets"), agent=metadata["name"])
+        self._apply_guards_to(metadata["name"], tools)
         return Agent(
             budgets=budgets,
             name=metadata["name"],
@@ -1805,6 +1809,52 @@ class AgentRuntime:
     def agent_error(self, name: str) -> str | None:
         """Por qué `name` no pudo construirse, si es que falló al arrancar."""
         return self._agent_errors.get(name)
+
+    def add_tool_guard(self, guard, *, agent: str | None = None) -> None:
+        """Install a generic external tool guard.
+
+        `guard` is called as `await guard(execute, tool_name, arguments, context)` and
+        must return the dict the caller sees. `agent` limits it to one deployed agent;
+        `None` covers every agent and every registry attached with
+        `attach_tool_registry` (workflow `tool` steps). The guard is reapplied when
+        reload or deploy replaces an agent, so the caller does not touch registries.
+        """
+        if agent is not None and agent not in self._agents:
+            raise ValueError(f"Agent '{agent}' not found")
+        self._tool_guards.append((agent, guard))
+        self._reapply_tool_guards()
+
+    def tool_registry(self, agent_name: str) -> ToolRegistry:
+        """Public registry of a deployed agent."""
+        agent = self._agents.get(agent_name)
+        if agent is None:
+            raise ValueError(f"Agent '{agent_name}' not found")
+        return agent.tools
+
+    def attach_tool_registry(self, registry: ToolRegistry) -> None:
+        """Apply runtime-wide tool guards to a registry the runtime does not own.
+
+        Workflow `tool` steps run on their own registry. Attaching it here makes a
+        guard installed with `add_tool_guard(..., agent=None)` cover those steps too.
+        """
+        if registry not in self._external_tool_registries:
+            self._external_tool_registries.append(registry)
+        registry.set_guards(self._guards_for(None))
+
+    def _guards_for(self, agent: str | None) -> list:
+        if agent is None:
+            return [guard for name, guard in self._tool_guards if name is None]
+        return [guard for name, guard in self._tool_guards if name is None or name == agent]
+
+    def _apply_guards_to(self, agent_name: str, registry: ToolRegistry) -> None:
+        registry.set_guards(self._guards_for(agent_name))
+
+    def _reapply_tool_guards(self) -> None:
+        for name, agent in self._agents.items():
+            self._apply_guards_to(name, agent.tools)
+        runtime_guards = self._guards_for(None)
+        for registry in self._external_tool_registries:
+            registry.set_guards(runtime_guards)
 
     def list_agents(self):
         result = []
@@ -2027,6 +2077,11 @@ class Agent:
         self._output_schema = output_schema
         self._orchestration_config = orchestration_config
         self._prefetch = prefetch or []
+
+    @property
+    def tools(self) -> ToolRegistry:
+        """Tool registry of this agent. Public so a guard does not read `_tools`."""
+        return self._tools
 
     def _render_system(self, variables):
         return self._compose_system(variables)
@@ -2417,6 +2472,11 @@ class Agent:
                 return 0
             return acumulador.tokens_bajo(run_id, self._guardrails.tokens_of)
 
+        from astromesh.providers.run_session import bind_run_session, reset_run_session
+
+        # Las llamadas al modelo de esta corrida, y las del resumen de memoria,
+        # llevan la sesión. Un hijo vuelve a entrar acá con el mismo session_id.
+        session_token = bind_run_session(session_id)
         try:
             # Estado que el `except GuardrailBlocked` de abajo necesita.
             propuestas: list[dict] | str = []
@@ -3327,6 +3387,7 @@ class Agent:
         finally:
             current_loop_log.reset(log_token)
             inherited_budget.reset(herencia_token)
+            reset_run_session(session_token)
             # Barre lo que `habilitar` dejó confirmado y sin usar (la persona
             # dijo que sí pero el modelo nunca llamó la tool en esta corrida) —
             # `tool_fn` ya consume al usar, esto es sólo el resto. Mira el
@@ -3344,10 +3405,14 @@ class Agent:
             # Fase 4.3: emit the completed trace to the active collector (InternalCollector for
             # /v1/traces, or OTLPCollector when OTLP export is enabled). In `finally` so a failed run
             # (e.g. no provider) still exports the pre-LLM spans. Best-effort; never breaks the run.
+            # ASTROMESH_TRACES=off: no collector gets it, so nothing of the run is retained.
             try:
-                from astromesh.api.routes.traces import get_collector
+                from astromesh.observability.env import traces_enabled_from_env
 
-                await get_collector().emit_trace(tracing)
+                if traces_enabled_from_env():
+                    from astromesh.api.routes.traces import get_collector
+
+                    await get_collector().emit_trace(tracing)
             except Exception:
                 logger.debug("trace emit failed", exc_info=True)
             # Fase 4.4c: flush the per-agent egress metric (cold gRPC needs a waited flush, like traces).

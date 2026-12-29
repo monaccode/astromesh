@@ -18,7 +18,13 @@ import {
   type A2AErrors,
   type A2AForm,
 } from "../../../utils/a2a";
-import { modelNodeLabel, candidateSource, providerOptions, withSource } from "../../../utils/model";
+import {
+  modelNodeLabel,
+  candidateSource,
+  providerOptions,
+  selectSource,
+  withSource,
+} from "../../../utils/model";
 
 interface PipelinePropertiesPanelProps {
   node: Node | null;
@@ -184,7 +190,21 @@ function ModelFields({
         id="m-prov"
         options={providerOptions(local.provider)}
         value={local.provider}
-        onChange={(e) => setLocal((s) => ({ ...s, provider: e.target.value }))}
+        onChange={(e) => {
+          const provider = e.target.value;
+          setLocal((s) => {
+            const next = selectSource(
+              { ...c, model: s.model, endpoint: s.endpoint || undefined },
+              provider,
+            );
+            return {
+              ...s,
+              provider,
+              model: next.model ?? "",
+              endpoint: next.endpoint ?? "",
+            };
+          });
+        }}
       />
       <Input
         label="Model name"
@@ -197,7 +217,11 @@ function ModelFields({
         id="m-end"
         value={local.endpoint}
         onChange={(e) => setLocal((s) => ({ ...s, endpoint: e.target.value }))}
-        placeholder="http://127.0.0.1:11434"
+        placeholder={
+          local.provider === "shockfront"
+            ? "https://gw.shockfront.ai/managed/v1"
+            : "http://127.0.0.1:11434"
+        }
       />
       <Input
         label="Temperature"

@@ -1,5 +1,5 @@
 {
-  "synced": "2026-12-01",
+  "synced": "2026-12-26",
   "packages": [
     {
       "id": "core",
@@ -8,10 +8,18 @@
       "repo": "https://github.com/monaccode/astromesh",
       "visibility": "public",
       "latest": {
-        "version": "0.76.0",
-        "date": "2026-12-01"
+        "version": "0.77.0",
+        "date": "2026-12-11"
       },
       "releases": [
+        {
+          "version": "0.77.0",
+          "date": "2026-12-11"
+        },
+        {
+          "version": "0.76.1",
+          "date": "2026-12-01"
+        },
         {
           "version": "0.76.0",
           "date": "2026-12-01"

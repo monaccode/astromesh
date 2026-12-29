@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Un equipo ADK `swarm` sin `entry_agent` y sin `agents` levanta `ValueError`, no `IndexError`.
+
+### Changed
+
+- `docs/DEBT.md` deja de decir que `source: shockfront` no salió en una release y que
+  `gw.shockfront.ai` no existe. La fuente salió en 0.76.0 y el endpoint por defecto responde.
+  Sigue abierto el chequeo con un proveedor real.
+- `AGENTS.md`, `CLAUDE.md` y `CONTRIBUTING.md` distinguen la rama por defecto de GitHub
+  (`main`) de la rama de integración (`develop`). `ecosystem.ts` pasa el core a 0.77.0, y las
+  tablas de `docs/ECOSYSTEM_DEPENDENCIES.md` vuelven a las versiones actuales.
+
 ### Added
 
 - `spec.budgets` en el YAML del agente: `max_tokens`, `max_cost_usd`, `max_duration_s` y
@@ -21,11 +34,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `done` del WebSocket. `on_exceed: fail` levanta `BudgetExceededError` (HTTP 422,
   `error: budget_exceeded`, con `usage` también en workflows y sin `partial_summary`). Sin
   `budgets` ni override no hay cortes nuevos.
+- CI corre la suite de `astromesh-adk` y falla si la cobertura de `astromesh_adk` baja de 77%.
+- Forge ofrece `shockfront` en la lista de fuentes de un candidato de modelo. Al elegirlo,
+  se sacan el modelo y el endpoint de arranque de Ollama, para que el alias y el endpoint
+  por defecto queden a cargo del autor y del runtime.
+- Las llamadas a modelos de una corrida mandan `X-Shockfront-Session` cuando el
+  provider habla con Shockfront (`source: shockfront`, o un `openai_compat` con
+  `X-Shockfront-Key`). El valor es el `session_id` de la corrida; un id que el
+  header no acepta viaja como `sha256-` más su digest. Fuera de una corrida el
+  header no se manda.
+- Guard externo de tools: `AgentRuntime.add_tool_guard(guard, agent=None)` envuelve
+  `ToolRegistry.execute` sin que el llamador lea `_agents` ni `_tools`. El guard se
+  reinstala cuando `reload` o `deploy_agent` reemplazan un agente, y
+  `attach_tool_registry` lo aplica al registry de los pasos `tool` de workflows.
+  `AgentRuntime.tool_registry(name)` y `Agent.tools` son el acceso público al registry.
 - `ASTROMESH_INTEGRATIONS_DIR` (sin definir por defecto): directorio opcional del operador con
   manifests de integración, mismo formato que `catalog/`. `IntegrationCatalog.discover()` acepta
   `extra`. Lo incluido gana (un slug repetido se saltea con error), no se aceptan acciones con
   `handler` y los directorios `..data`/`..<fecha>` de un ConfigMap de Kubernetes se ignoran.
   Sin la variable el catálogo no cambia.
+- `ASTROMESH_TRACES` (on by default): `0`/`false`/`no`/`off` stops retaining run traces. No finished
+  trace is handed to a collector, OTLP included, so `/v1/traces` answers an empty list, and channel
+  messages are no longer buffered for replay in `GET /v1/channels/events`. The trace in the response
+  of a run and the metrics do not change. An unrecognised value also turns traces off, with a
+  warning at startup. Not covered: the run state of workflows and of agents with `spec.chain`,
+  which keeps the full result of each step, trace included.
+
+### Fixed
+
+- `InternalCollector` kept every trace in its index after evicting it from the deque, so memory grew
+  until the process restarted. The entry now leaves with its trace, unless a newer trace with the
+  same `trace_id` replaced it.
 
 ## [v0.77.0] - 2026-12-11
 

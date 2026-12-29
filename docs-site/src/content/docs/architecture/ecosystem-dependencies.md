@@ -17,7 +17,7 @@ These directories ship from this repository on their own tags and versions.
 
 | Component | Package | Directory | Version | Version source | Min Python / Runtime |
 |-----------|---------|-----------|---------|----------------|----------------------|
-| **Core Runtime** | `astromesh` | `astromesh/` | `0.76.0` | `astromesh/__init__.py` | Python 3.12 |
+| **Core Runtime** | `astromesh` | `astromesh/` | `0.77.0` | `astromesh/__init__.py` | Python 3.12 |
 | **Glyph** | `astromesh-glyph` | `astromesh-glyph/` | `0.1.3` | `astromesh_glyph/__init__.py` | Python 3.12 |
 | **ADK** | `astromesh-adk` | `astromesh-adk/` | `0.7.1` | `astromesh_adk/__init__.py` | Python 3.12 |
 | **CLI** | `astromesh-cli` | `astromesh-cli/` | `0.4.1` | `astromesh_cli/__init__.py` | Python 3.12 |
@@ -28,8 +28,7 @@ These directories ship from this repository on their own tags and versions.
 | **VS Code extension** | `vscode-extension` | `vscode-extension/` | `0.1.0` | `package.json` | Node (build) |
 | **Native extension** | `astromesh-native` | `native/` | `0.1.0` | `Cargo.toml` | Rust |
 
-One column and not two: this table used to carry a `main` and a `develop` version side by
-side, from when `develop` was the integration branch. It is not one any more — see
+Versions below are the ones on `develop`. The public docs site publishes from `main` — see
 [section 4](#4-branches-and-release-flow).
 
 ### 1.2 Satellite repositories
@@ -153,15 +152,12 @@ All authoring tools produce the same agent spec that the core runtime understand
 
 ## 4. Branches and release flow
 
-**`main` is the branch.** `origin/HEAD` points at it, every release tag since `v0.46.0` was
-cut on it, and the documentation site publishes from it.
+**`main` is the GitHub default branch.** `origin/HEAD` points at it, release tags are cut
+from the history that reaches it, and the documentation site publishes from it.
 
-`develop` still exists and is **not used**: it sits behind `main` and has nothing of its
-own. It was the integration branch until the repository moved, and for a while the way to
-publish the docs was to back-merge `main` into `develop` by hand — the docs workflow was
-still watching that branch. When nobody remembered, the site stayed on the 2026-08-28 build
-for eleven days and three releases while `main` moved on, and nothing said so. The workflow
-now triggers on `main`.
+`develop` is the day-to-day integration branch: feature PRs land there, and `main` moves
+when that history is synced for a release. The docs workflow triggers on `main`, so a
+change that is only on `develop` does not republish the public site.
 
 ### 4.1 What the v0.45.0 → v0.55.0 run carried
 

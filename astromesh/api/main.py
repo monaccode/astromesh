@@ -70,10 +70,13 @@ async def _bootstrap_workflow_engine(app: FastAPI, runtime, config_dir: str) -> 
         from astromesh.core.tools import ToolRegistry
         from astromesh.workflow import WorkflowEngine
 
+        tool_registry = ToolRegistry()
+        if runtime is not None:
+            runtime.attach_tool_registry(tool_registry)
         engine = WorkflowEngine(
             workflows_dir=str(Path(config_dir) / "workflows"),
             runtime=runtime,
-            tool_registry=ToolRegistry(),
+            tool_registry=tool_registry,
         )
         await engine.bootstrap()
         for wf_spec in runtime.compiled_chains().values():

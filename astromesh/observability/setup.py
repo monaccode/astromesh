@@ -10,6 +10,13 @@ and the runtime must not take that at import time (the engine already imports it
 from __future__ import annotations
 
 import logging
+import os
+
+from astromesh.observability.env import (
+    TRACES_ENV,
+    traces_enabled_from_env,
+    traces_env_is_recognised,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +32,15 @@ def setup_observability(observability: dict | None = None) -> bool:
     global _wired
     if _wired:
         return True
+
+    if not traces_env_is_recognised():
+        logger.warning(
+            "%s=%r is not a recognised value (use on or off); run traces are off",
+            TRACES_ENV,
+            os.environ.get(TRACES_ENV),
+        )
+    elif not traces_enabled_from_env():
+        logger.info("run traces are off (%s)", TRACES_ENV)
 
     # Phase 1: resolve config. A malformed spec.observability must not kill the runtime, and
     # nothing has been mutated yet — so return without rolling anything back.
@@ -66,7 +82,11 @@ def setup_observability(observability: dict | None = None) -> bool:
         return False
 
     _wired = True
-    logger.info("OTLP export enabled — traces=%s metrics=%s", tcfg.otlp_endpoint, mcfg.endpoint)
+    logger.info(
+        "OTLP export enabled — traces=%s metrics=%s",
+        tcfg.otlp_endpoint if traces_enabled_from_env() else "off",
+        mcfg.endpoint,
+    )
     return True
 
 
