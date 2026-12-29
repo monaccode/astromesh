@@ -28,6 +28,31 @@ class AgentRunTimeout(TimeoutError):
         self.timeout_seconds = timeout_seconds
 
 
+class BudgetExceededError(RuntimeError):
+    """`spec.budgets.on_exceed: fail`: la corrida pasó un presupuesto declarado.
+
+    `signal` es el `LoopSignal` del corte; `used` el consumo de la corrida y
+    `trace` su traza, para que quien factura no pierda lo ya gastado.
+    """
+
+    code = "budget_exceeded"
+
+    def __init__(
+        self, agent: str, signal: Any, *, used: dict | None = None, trace: dict | None = None
+    ):
+        super().__init__(f"agent {agent!r}: {signal.reason}")
+        self.agent = agent
+        self.signal = signal
+        self.used = used
+        self.trace = trace
+
+    def payload(self) -> dict:
+        body = {"error": self.code, "agent": self.agent, **self.signal.as_dict()}
+        if self.used is not None:
+            body["used"] = self.used
+        return body
+
+
 class ModelProviderError(RuntimeError):
     """All model backends failed or none are configured."""
 

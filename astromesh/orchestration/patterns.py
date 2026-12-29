@@ -182,7 +182,7 @@ async def ciclo_de_tools(
                 )
             )
             messages.append({"role": "tool", "content": texto, "tool_call_id": tc["id"]})
-    return {"answer": "Max iterations reached", "steps": steps}
+    return {"answer": "Max iterations reached", "steps": steps, "max_iterations_reached": True}
 
 
 class OrchestrationPattern(ABC):
@@ -370,6 +370,7 @@ class PipelinePattern(OrchestrationPattern):
         conversacion = mensajes_de_conversacion(query, context)
         current_input = None
         steps: list[AgentStep] = []
+        agotado = False
         for stage in self._stages:
             if current_input is None:
                 messages = [
@@ -403,4 +404,8 @@ class PipelinePattern(OrchestrationPattern):
             )
             steps.extend(r["steps"])
             current_input = r["answer"]
-        return {"answer": current_input, "steps": steps}
+            agotado = r.get("max_iterations_reached", False)
+        salida = {"answer": current_input, "steps": steps}
+        if agotado:
+            salida["max_iterations_reached"] = True
+        return salida
