@@ -71,6 +71,19 @@ class TestAgentStep:
         _, kwargs = mock_runtime.run.call_args
         assert kwargs["desde_humano"] is False
 
+    async def test_agent_step_recibe_las_connections_de_la_corrida(
+        self, mock_runtime, mock_tool_registry
+    ):
+        executor = StepExecutor(
+            runtime=mock_runtime,
+            tool_registry=mock_tool_registry,
+            connections={"shockfront": {"api_key": "sf_tenant"}},
+        )
+        step = StepSpec(name="research", agent="web-researcher", input_template="hola")
+        await executor.execute_step(step, {"trigger": {}, "steps": {}})
+        _, kwargs = mock_runtime.run.call_args
+        assert kwargs["connections"] == {"shockfront": {"api_key": "sf_tenant"}}
+
     async def test_agent_step_error(self, executor, mock_runtime):
         mock_runtime.run.side_effect = Exception("agent crashed")
         step = StepSpec(name="broken", agent="bad-agent", input_template="go")
@@ -100,6 +113,23 @@ class TestToolStep:
         # Verify arguments were template-rendered
         call_args = mock_tool_registry.execute.call_args
         assert call_args[0][1]["key"] == "lead_123"
+
+    async def test_tool_step_recibe_connections_fuera_de_los_argumentos(
+        self, mock_runtime, mock_tool_registry
+    ):
+        executor = StepExecutor(
+            runtime=mock_runtime,
+            tool_registry=mock_tool_registry,
+            session_id="run-1",
+            connections={"shockfront": {"api_key": "sf_tenant"}},
+        )
+        step = StepSpec(name="store", tool="cache_store", arguments={"key": "k"})
+        await executor.execute_step(step, {"trigger": {}, "steps": {}})
+        args, _kwargs = mock_tool_registry.execute.call_args
+        assert args[1] == {"key": "k"}
+        assert "sf_tenant" not in str(args[1])
+        assert args[2]["connections"] == {"shockfront": {"api_key": "sf_tenant"}}
+        assert args[2]["session"] == "run-1"
 
 
 class TestSwitchStep:

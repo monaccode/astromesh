@@ -29,6 +29,7 @@ from astromesh.errors import (
     SharedMemoryUnknownTypeError,
 )
 from astromesh.memory.shared.config import DEFAULT_MEMORY_ENDPOINT
+from astromesh.providers.run_key import current_run_key
 from astromesh.providers.shockfront import DEFAULT_KEY_ENV
 
 _WIRE_RE = re.compile(r"[A-Za-z0-9:._-]{1,128}")
@@ -233,6 +234,13 @@ class ShockfrontMemoryClient:
             await client.aclose()
 
     def _key(self) -> str:
+        # A tenant run key wins over the process env, and only for this run.
+        # A client configured with a different env var keeps that var: the
+        # tenant connection is the Shockfront key, not an arbitrary secret.
+        if self._api_key_env == DEFAULT_KEY_ENV:
+            run_key = current_run_key()
+            if run_key:
+                return run_key
         key = os.environ.get(self._api_key_env, "").strip()
         if not key:
             raise SharedMemoryAuthError(
